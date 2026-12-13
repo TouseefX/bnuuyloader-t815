@@ -125,7 +125,7 @@ So the exploit logo must be rebuilt on a `1536 x 2048` canvas, and
 decoder produce the required heap split — must be **re-solved against the T815's
 own `jpeg_wrapper`**. It is not transferable. This has not been done yet.
 
-`param.bin` is a valid ustar archive with exactly one `logo.jpg` (32 members
+`param.bin` is a valid ustar archive with exactly one `logo.jpg` (29 members
 total), and its logo data at `0x9F200` lies before `SBOOT_DATA_AT = 0x700000`,
 consistent with the T810 PIT geometry.
 
@@ -152,9 +152,11 @@ the bootloader.** That is unchanged from the reference ports.
 | `+0xC000` data-region shift | **proven**, 4 independent values |
 | memory map unchanged | **proven**, all constants present |
 | allocator split is reachable | **proven structurally**, unique match |
-| **function address table** | **NOT established** |
-| **calibrated JPEG block** | **NOT established** |
-| **exploit actually succeeds** | **NOT established** — needs Unicorn |
+| 12 of 15 routine addresses | **established** — see `FUNCTABLE.md` |
+| `load_file`, `load_logo`, `put_pixel` | **NOT established** |
+| payload base address | **NOT established** |
+| calibrated JPEG block | **NOT established** |
+| exploit actually succeeds | **NOT established** — needs hardware |
 
 The honest summary: the *scaffolding* for a T815 port is now derived and
 self-checking. The part that makes it work — the function table and the

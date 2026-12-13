@@ -1,96 +1,96 @@
-# What remains, and how to close it
+# What remains, and the honest cost of each
 
-No hardware was used to produce anything here, and nothing here is ready to
-flash. This file is the honest gap list.
-
----
-
-## Blocker 1 — the S-Boot function table (the real work)
-
-`t815/verify_sboot.py` proves the *layout*. It does not prove which address is
-`malloc`, `boot()`, `load_file`, `jpeg_wrapper` or `put_pixel`. Section 2 of
-`FINDINGS.md` shows why the T810 numbers cannot be borrowed: deltas scatter
-across `-0x1CC` to `+0xC4`.
-
-**How to close it, without guessing:**
-
-1. **Anchor on strings.** The T815 binary has 1,841 NUL-terminated strings. A
-   debug-format call site is recoverable by finding the code that loads the
-   string's address. Example already located:
-   `"androidboot.bootloader=%s"` at `0x23E4A5EC`, `"pit_update_bootloader_ota"`
-   at `0x23E3F848`, `"eMMC Checksum is failed."` at `0x23E4BC64`. Each gives one
-   verified function start.
-2. **Propagate by call targets.** Once one function is anchored, every
-   `bl` into it from elsewhere is a reference, and the callee's own `bl`
-   targets are new anchors. This is a graph walk, not a guess — each edge is
-   read out of the instruction stream.
-3. **Sanity-check each with Unicorn.** `unicorn` 2.1.4 is installed. Map
-   S-Boot's regions, call the candidate with benign arguments, and require it to
-   return without faulting. A wrong address almost always faults immediately,
-   which makes this a decent filter.
-
-**Reality check:** step 3 needs a faithful model of S-Boot's hardware
-(eMMC controller, PMIC, DECON). The reference projects did this for T810 and
-T715 in Unicorn and it took real effort. Expect this to be the bulk of the work.
+`t815/build.py` prints this list and refuses to produce anything until it is
+empty. Nothing here is a formality — each item is a real blocker.
 
 ---
 
-## Blocker 2 — the calibrated JPEG block
+## Closed
 
-`build_jpeg()` in upstream places an 8x8 block at pixel `(3200, 168)` of a
-`1310 x 3208` canvas, so that the decoder's own large-heap split lands where the
-exploit needs it. That block is calibrated empirically *per bootloader*, because
-it depends on the decoder's allocation sequence.
+- **S-Boot constants** — runtime base, stack, sentinel, memory map. Proven from
+  the vector table's own literals. `t815/verify_sboot.py`.
+- **The allocator** — core, `malloc`, `free`, heap init, in full.
+- **`boot` and the hand-off sequence** — `0x23E069C4`, with the exact register
+  state it hands to the kernel.
+- **`find_part_by_name`**, `printf`, `clear_framebuffer`.
+- **The JPEG decode path** — `decode_and_draw` → `jpeg_wrapper` →
+  `jpeg_decoder` at `0x23E142A4`, identified by its Huffman table structure.
 
-For T815:
+## Open
 
-- the canvas must be **`1536 x 2048`** (stock `logo.jpg` geometry), not
-  `1310 x 3208`;
-- `jpeg_heap_header_block.npy` must be re-solved against T815's `jpeg_wrapper`.
+### 1. The payload base address
 
-Neither has been done. This is where the Unicorn model of the JPEG path is
-required.
+The exploit's payload is built at a fixed address inside the JPEG decode buffer
+(`0x24300000`–`0x24F00000`, 12 MiB). The T810 uses `0x24100000` — but that is
+*below* the T815's decode buffer, and is a different bootloader's choice.
 
----
+**What it needs:** either (a) a header field in the crafted JPEG that sets the
+output pointer, found by reading `0x23E142A4`'s argument marshalling, or (b) the
+`PARAM` logo loader's own buffer address. Both are static reads; neither has
+been done.
 
-## Blocker 3 — hardware you do not have
+**Cost:** moderate. This is the next thing to do — it is tractable without
+hardware.
 
-Stated once, plainly, because it gates everything above:
+### 2. Three function addresses
 
-| needed | why | do you have it |
+`load_file`, `load_logo`, `put_pixel` remain unidentified. `clear_framebuffer`
+(`0x23E13E98`) was found instead of `put_pixel` and is a different routine.
+
+**What it needs:** the eMMC read path (`0x23E17xxx`, `0x23E0A650`) is a large
+cluster of related functions that the earlier ranking collapsed together. It
+needs the same treatment the allocator got: read the code, don't rank.
+
+**Cost:** moderate.
+
+### 3. The calibrated JPEG block
+
+`build_jpeg()` in upstream places an 8x8 block at a specific pixel so that the
+decoder's own large-heap split lands where the exploit needs it. This is
+calibrated *per bootloader* because it depends on the decoder's exact allocation
+sequence.
+
+For T815 the canvas must be **`1536 x 2048`** (the stock logo geometry), not
+upstream's `1310 x 3208`, and the block must be solved against `0x23E142A4`.
+
+**What it needs:** a Unicorn model of `0x23E142A4`'s allocation sequence, then a
+search over block values. This is the hardest static step and the one the
+reference ports did in Unicorn.
+
+**Cost:** high. This is the real work.
+
+### 4. Hardware
+
+| needed | why | available |
 |---|---|---|
-| a PC with USB | dump `param.bin` from the tablet, and write the crafted one back | **no** |
-| Odin or Heimdall | the only writers for PARAM | **no** |
-| working download mode | the only recovery if a write goes wrong | **no** |
-| a second, expendable device | first boot of a new bootloader port is where it bricks | **no** |
+| PC with USB | dump and write `param.bin` | **no** |
+| Odin / Heimdall | the only PARAM writers | **no** |
+| download mode | recovery if a write goes wrong | **no** |
 
-The reference ports' own notes are blunt about the last row: the SM-T810 port is
-still pending its physical first boot and has only been verified in Unicorn.
+The reference ports' own notes are blunt: SM-T810 is still pending its physical
+first boot and has only been verified in Unicorn.
 
 ---
 
-## What could be done from the tablet alone
+## What can be done on the tablet alone
 
-Read-only, no flashing, genuinely useful:
+Read-only, no flashing:
 
 ```sh
-# in TermOne Plus, no root needed
-getprop ro.boot.bootloader      # confirm T815N0KOS2CTJ3  (done: matches)
-getprop ro.boot.bl_update
-ls -l /dev/block/by-name/       # confirm PARAM is mmcblk0p8 and readable
+getprop ro.boot.bootloader      # confirmed T815N0KOS2CTJ3
+ls -l /dev/block/by-name/       # confirms PARAM is mmcblk0p8 and readable
 ```
 
-Reading `PARAM` (`mmcblk0p8`) to a file needs root. Writing it needs a PC.
+Reading `PARAM` to a file needs root. Writing it needs a PC.
 
 ---
 
-## Recommended order
+## Order of work
 
-1. Finish the function table by string-anchoring + call-graph propagation
-   (steps 1–2 above). This needs no hardware and no emulator.
-2. Build the Unicorn model far enough to validate the anchors and to solve the
-   JPEG calibration.
-3. Only then produce a `param.bin`, and only on a device that can be recovered.
+1. **Payload base address** — static, no hardware, unblocks the build layout.
+2. **The eMMC/partition function cluster** — static, closes items 2.
+3. **Unicorn model of the decoder** — the calibrated block, item 3.
+4. **Only then** produce a `param.bin`, on a device that can be recovered.
 
-Skipping 1 or 2 does not save time. It moves the failure to a black screen with
-no console — which on this device is unrecoverable.
+Skipping 1–3 does not save time. It moves the failure to a black screen with no
+console, on a device with no way back.
