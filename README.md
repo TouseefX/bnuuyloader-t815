@@ -66,6 +66,16 @@ See [`docs/FUNCTABLE.md`](docs/FUNCTABLE.md) for the evidence behind every line,
 and [`docs/RETRACTION.md`](docs/RETRACTION.md) for the false identification this
 work corrected.
 
+## Installing
+
+[`docs/INSTALL.md`](docs/INSTALL.md) is the runbook. `tools/pc_preflight.sh`
+checks the image hash, the stock-PARAM backup, the flash tool and download-mode
+reachability before anything is written.
+
+`t815/forge.py` assembles the image and **refuses any calibration block not
+marked verified**, so a half-solved calibration cannot produce a flashable file
+by accident.
+
 ## What still has to happen
 
 See [`docs/NEXT.md`](docs/NEXT.md). In one line: the S-Boot **function table**
