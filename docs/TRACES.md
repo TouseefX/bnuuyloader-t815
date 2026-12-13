@@ -158,6 +158,56 @@ Reproducing that faithfully means modelling the engine's own buffer management,
 which is the "days of work, not one more turn" item. It is not blocked by
 anything unknown; it is simply not done.
 
+## The 0x23E2DED4 fault, fully diagnosed
+
+Instrumented rather than guessed. At the fault:
+
+```
+pc = 0x23E2DED4   ldrb r0,[r4,#0x11]
+r8 = 0x24F04F38   the Huffman table pointer -- inside the 4th 0x3010 allocation
+r7 = 0x24167C84   bit-reader state
+r5 = 0x1B
+r2 = [r8+0x8C] = 0x00000000    the table's base pointer: ZERO
+r3 = [r8+r5*4] = 0x00000000    the offset for this code length: ZERO
+```
+
+`r4 = r2 + r4 + r3 = 0`, so the byte load goes to `0x11`.
+
+**So the allocation is real and the pointer is real. The table's contents were
+never built.** This is not a bump-allocator problem after all, which is what
+`TRACES.md` said before this run.
+
+### What the routine is
+
+`0x23E2DE08` is a canonical-Huffman decoder. Its fourth argument is a table
+struct:
+
+| offset | meaning |
+|---|---|
+| `+0x00` | threshold per code length |
+| `+0x8C` | base for the symbol lookup |
+| `+0x48…+0x8C` | offset per code length, indexed as `[+0x48 + 4*(len+0x12)]` |
+| `+0x11` | symbol byte at `base + run + offset` |
+
+The only call site reached on this image is `0x23E2E2D0`, in the function at
+`0x23E2DF30` — the luma DC decoding path for the first component.
+
+### What is still unknown, and what is not
+
+Not all five allocations are candidates: `0x24F04F38` does **not** fall inside the
+`0x54`, `0x700`, `0x3F90` or `0x510` chunks. It is inside the 4th allocation, a
+`0x3010`-byte chunk at `0x24F04000`, at offset `+0xF38`. (The `0x3010` blocks are
+also the stride-sized buffers for a 1536-wide image, so that is consistent.)
+
+The open question is therefore narrow and specific: **is that chunk supposed to be
+a Huffman table (and this harness never fills it), or is it a pixel buffer being
+misread because an earlier field in the component struct is wrong?** Filling it
+with a correct table would answer the first; a T815 dump would answer the second.
+
+`0x24F04F38` is not the natural base of an allocation, which weakly favours the
+second reading — a table is normally its own allocation. But "weakly favours" is
+not evidence, and this document does not treat it as such.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
