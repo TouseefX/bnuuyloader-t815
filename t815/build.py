@@ -38,17 +38,14 @@ EXPECTED_LOGO_SIZE = (1536, 2048)
 
 # Prerequisites that have no implementation. Each is a real blocker, not a TODO.
 UNRESOLVED = [
-    ("payload base address",
-     "The address image_decode (0x23E14920) is told to write into is not "
-     "established. The PARAM reader context is known (0x240D14B0) but the "
-     "output pointer is reached through a table, not an ldr-pc."),
     ("JPEG calibration",
      "The 8x8 block must be solved against jpeg_parse (0x23E146DC) and the "
      "blit dispatch in image_decode (0x23E14920), which is now identified "
      "-- but the base address above must come first."),
     ("payload compilation",
-     "Cannot start until both above are resolved. The payload calls printf, "
-     "malloc_core and free, all of which are now proven addresses."),
+     "Cannot start until the calibration is solved. Base address (0x24300000), "
+     "context layout and every function the payload calls are now proven, so "
+     "this is the only thing standing between here and a build."),
 ]
 
 
