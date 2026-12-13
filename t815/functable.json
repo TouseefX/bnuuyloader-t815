@@ -107,9 +107,11 @@
     "_note": "NOT established. Do not guess.",
     "put_pixel": null,
     "payload_base": {
-      "status": "open",
-      "what_is_known": "The PARAM tar reader context is at 0x240D14B0, with member count / data size / data pointer at 0x240D0EEC / 0x240D0EE8 / 0x240D0EE4. The JPEG decode buffer is documented as 0x24300000..0x24F00000 (12 MiB) and is reachable -- literal present once in the image -- but no ldr-pc instruction references it, so it is reached through a table.",
-      "what_is_missing": "The address the decoder is told to write into, and therefore where the payload would sit."
+      "status": "open, and the placeholder is now PROVEN wrong",
+      "known": "The payload must land inside the 12 MiB JPEG decode buffer, 0x24300000..0x24F00000.",
+      "refuted": "The T810 value 0x24100000 puts it at 0x24100000..0x24129390, entirely BELOW the buffer. verify_logo.py refuses this.",
+      "so": "The base is somewhere in 0x24300000..0x24F00000, and the forged tail offsets are relative to it.",
+      "next": "Find the output pointer image_decode (0x23E14920) is given, and confirm it lies in that window."
     },
     "jpeg_calibration": null
   },
