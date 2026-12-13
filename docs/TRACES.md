@@ -85,6 +85,41 @@ not by assumption.
 
 ---
 
+## The block search: a negative result worth recording
+
+`tools/solve_block.py` swept 384 candidate block positions across the seam rows
+(2032 and 2040, every 8 columns). **Zero of them changed the allocation
+sequence.**
+
+That is not a failed search, it is the answer to a hypothesis: **allocation is
+driven by the image header, not by pixel content.** The quantisation and Huffman
+table counts decide every allocation; an 8x8 block of pixels cannot change how
+many chunks the decoder asks for. The block's job must therefore be the *bytes
+written*, which is the part the current harness does not model.
+
+So the earlier framing was wrong in a useful way: the block is not a lever on the
+allocation sequence, it is a lever on the entropy-decoded output.
+
+## A liar header: the decoder did not corrupt anything
+
+Tested directly. A 1,177-byte JPEG whose SOF claimed 1536x2048 was fed to the
+real decoder:
+
+```
+allocations: 9 (same as lpm.jpg)
+fault: pc=0x23E045D8 addr=0x00000008
+```
+
+It faulted — but at a **NULL dereference in the callback dispatcher**
+(`0x23E045C8`: `ldr r3,[r4]` -> literal `0x23ECD034` -> `ldr r3,[r3,#8]` ->
+`blx r3`), not at a controlled write. `0x23ECD034` is `.bss`, zero at rest, and
+only holds a valid pointer once the decoder's callbacks are registered — which
+this harness does not do.
+
+**So this is my harness's limitation, not evidence about the CVE.** It is
+recorded because the opposite conclusion would have been easy and wrong to draw:
+a fault on a lying header looks like the vulnerability working.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
