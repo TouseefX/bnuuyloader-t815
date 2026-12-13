@@ -4,7 +4,7 @@ Port of [CVE-2026-21155](https://github.com/meowybnuuy/bnuuyloader) (boot-logo
 heap overflow → EL3) to the **Samsung SM-T815**, bootloader
 `T815N0KOS2CTJ3`.
 
-> ## Status: layout proven, function table 2/11. Not bootable. Nothing to flash.
+> ## Status: layout proven, function table 6/11. Not bootable. Nothing to flash.
 >
 > This repository does **not** contain a working exploit. It contains verified
 > scaffolding, a partial function table derived from structural evidence, and an
@@ -41,6 +41,25 @@ small sentinel      0x23ECD058
 heap base           0x24F00000
 mode-flag base      0x240CC848
 ```
+
+### Function table — 6 of 11
+
+```
+printf              0x23E05848   proven
+malloc              0x23E07200   proven (lock wrapper)
+malloc_core         0x23E070A8   proven (the allocator itself)
+free                0x23E07224   proven
+heap_init           0x23E06E68   proven
+get/set heap global 0x23E072A8 / 0x23E072B4   proven
+
+boot, load_file, find_part_by_name, load_logo,
+jpeg_wrapper, decode_and_draw, put_pixel        OPEN
+```
+
+There is **no separate `malloc_large`** on the T815 — the T810's
+`malloc`/`malloc_large` pair does not exist in this build; one core handles all
+sizes. See [`docs/FUNCTABLE.md`](docs/FUNCTABLE.md) for the evidence and for the
+overreach it caught.
 
 The T815's data region is the SM-T715's shifted by exactly **`+0xC000`** —
 confirmed independently on four values. `verify_sboot.py` enforces this; if a

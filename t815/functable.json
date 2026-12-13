@@ -8,20 +8,38 @@
   "proven": {
     "printf": {
       "address": "0x23E05848",
-      "evidence": "261 distinct caller functions, spread 0x529B4 across the whole image. 978 of 1151 call sites (84%) load r0 from a string-region pointer, sample formats: '%s 0x%08x ...@0x%08x, ...', '%s: passed.(%d)\\n', 'Kernel Image\\n'. No other address has comparable caller count.",
+      "evidence": "261 distinct caller functions, spread 0x529B4. 978 of 1151 call sites (84%) load r0 from a string pointer; sample formats '%s: passed.(%d)\\n', 'Kernel Image\\n'.",
       "confidence": "high"
     },
     "malloc": {
       "address": "0x23E07200",
-      "evidence": "13 distinct callers with spread 0x15BE0. Consistent with a libc-style allocator called from the eMMC layer, the UI/JPEG layer and the partition code.",
-      "confidence": "medium-high",
-      "caveat": "malloc_large and free sit within 0x24 bytes of this in T810 and have not been separated for T815."
+      "evidence": "Public allocator entry. ARM32 'strb r3,[r4,#0x824]' sets the heap lock byte at 0x240CD06C, calls core 0x23E070A8, clears it. 13 distinct callers, spread 0x15BE0, spanning the eMMC, allocation and UI layers.",
+      "confidence": "high"
+    },
+    "malloc_core": {
+      "address": "0x23E070A8",
+      "evidence": "The unmetered allocator. Request aligned by '(r0+0xf)&~0xf' (16-byte granularity, 0x10-byte chunk header). Circular free-list walk with first-fit then best-fit refinement ('cmp r0,#0' / 'ldr r4,[r0]' / 'movlo r0,r3'). Splits only when remainder > 0x1f ('cmp r2,#0x1f / bhi'). Returns chunk+0x10. Reads the same lock byte the wrapper sets, proving the two are one allocator.",
+      "confidence": "high"
+    },
+    "malloc_large": {
+      "address": "0x23E070A8",
+      "note": "There is no separate large-allocator on T815. The T810 port's malloc/malloc_large split does not exist here; the single core handles both.",
+      "evidence": "Disassembly of 0x23E070A8 shows one allocation path with no size-based branch to an alternate routine.",
+      "confidence": "high"
+    },
+    "free": {
+      "address": "0x23E07224",
+      "evidence": "Loads the chunk header at r0-0x8, marks it free via 'strb r2,[r0,#-0xc]', inspects the next chunk flag 'ldrb r2,[r3,#4]', coalesces forward and backward with 'ldmdb r0,{r2,r3}' / 'str r2,[r3,#8]', and reloads 'ldr r0,[r0,#-8]'. Textbook block-header coalescing.",
+      "confidence": "high"
+    },
+    "heap_init": {
+      "address": "0x23E06E68",
+      "evidence": "Initialises the heap and runs a 32-bit multiply-shift PRNG sequence ('umull ... lsr r7,#0xd', magic 0xD1B71759 and 0x51EB851F) plus timing calls through a callback table. Called before first allocation.",
+      "confidence": "medium"
     }
   },
   "open": {
-    "_note": "NOT established. Do not substitute the T810 numbers - their shifts scatter from -0x1CC to +0xC4 because this is a different compile.",
-    "malloc_large": null,
-    "free": null,
+    "_note": "NOT established. Do not substitute the T810 numbers.",
     "boot": null,
     "load_file": null,
     "find_part_by_name": null,
@@ -32,13 +50,48 @@
   },
   "global_ranking": {
     "_note": "Top call-targets by distinct caller count. Useful as a map of S-Boot's internal helpers.",
-    "0x23E05848": { "callers": 261, "identity": "printf", "status": "proven" },
-    "0x23E042C8": { "callers": 73, "identity": null, "status": "open" },
-    "0x23E04340": { "callers": 71, "identity": null, "status": "open" },
-    "0x23E12D80": { "callers": 59, "identity": null, "status": "open" },
-    "0x23E03D20": { "callers": 43, "identity": null, "status": "open" },
-    "0x23E06D9C": { "callers": 40, "identity": null, "status": "open" },
-    "0x23E130F4": { "callers": 34, "identity": null, "status": "open" },
-    "0x23E07200": { "callers": 13, "identity": "malloc", "status": "proven" }
+    "0x23E05848": {
+      "callers": 261,
+      "identity": "printf",
+      "status": "proven"
+    },
+    "0x23E042C8": {
+      "callers": 73,
+      "identity": null,
+      "status": "open"
+    },
+    "0x23E04340": {
+      "callers": 71,
+      "identity": null,
+      "status": "open"
+    },
+    "0x23E12D80": {
+      "callers": 59,
+      "identity": null,
+      "status": "open"
+    },
+    "0x23E03D20": {
+      "callers": 43,
+      "identity": null,
+      "status": "open"
+    },
+    "0x23E06D9C": {
+      "callers": 40,
+      "identity": null,
+      "status": "open"
+    },
+    "0x23E130F4": {
+      "callers": 34,
+      "identity": null,
+      "status": "open"
+    },
+    "0x23E07200": {
+      "callers": 13,
+      "identity": "malloc",
+      "status": "proven"
+    }
+  },
+  "warnings": {
+    "0x23E072CC": "NOT an allocator despite sitting in the allocator region and being called by 13 sites. It is a command dispatcher: reads a 0x400-byte record via 0x23E04340 then switches on cmp r5,#0x64..#0x69 (ASCII 'd'..'i'). Earlier ranking wrongly attributed malloc/malloc_large/free to this address."
   }
 }
