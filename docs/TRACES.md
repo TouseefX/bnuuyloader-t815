@@ -506,6 +506,48 @@ headers. Counting writes by address range without asking who makes them is how a
 false alarm gets born, and it is the fourth time in this file that a measurement
 device rather than the binary was at fault.
 
+## The calibration criterion, implemented and catching real overruns
+
+Upstream's sentence -- "must leave the heap head the loader is forged for and write
+nothing past the last row" -- is now `t815/calibrate.py`, three checks:
+
+1. **it decodes** -- `image_decode` returns, no fault
+2. **it fits** -- no *blit* write goes past `0x24C00000`
+3. **the heap head** -- the sentinel and its head-size are exactly the values the
+   loader was forged against
+
+Check 2 counts only the three blit PCs (`0x23E339A0/A4/C8`). Counting every write in
+the range was the fifth measurement error in this file: it swept in the video buffers
+living in the arena and reported a 5 MiB "overrun" for a stock logo.
+
+Measured results:
+
+```
+stock logo-from-param.jpg   ok 1/3   ok 2/3 (highest 0x24C00000, 0x0 short)   3/3 unset
+lying 2049-row JPEG         REFUSED 1/3 -- stops on a NULL call before the row
+genuine 2050-row JPEG       ok 1/3   REFUSED 2/3 -- blit reaches 0x24C02400,
+                                               0x2400 past, 9216 writes beyond
+```
+
+So the tool distinguishes all three states it needs to: safe, lying, and genuinely
+overflowing.
+
+## Why this is still not a calibration
+
+A forged loader needs all three checks on a logo that carries code. What exists now is
+the **measurement**, not the recipe for satisfying it. Specifically:
+
+- Check 3 reports `0x23ECD048:0x1FFFF0` for every stock image, because a stock image
+  never touches the allocator's head. A forged logo must land it on a *different*
+  value the loader is built around, and no such value has been derived.
+- The block that would move it has to change what the entropy decoder writes, which is
+  the same conclusion every measurement in this file has pointed at since the first
+  block search.
+- Whether the blit is even reached in the forged case depends on `jpeg_parse`
+  returning 1, which the lying-2049 case shows is not automatic.
+
+`calibrate.py` is therefore the referee for a calibration, not the calibration.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
