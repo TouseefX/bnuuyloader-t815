@@ -1,0 +1,6 @@
+# verify_sboot.py needs nothing but the standard library.
+# These are for the work still to do (docs/NEXT.md):
+unicorn>=2.1.4      # S-Boot emulation, function-anchor validation
+capstone>=5.0       # disassembly while deriving the function table
+pillow>=10          # JPEG canvas rebuild
+numpy>=1.26         # calibrated 8x8 block

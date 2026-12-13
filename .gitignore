@@ -1,0 +1,12 @@
+# Stock firmware and derived images are NEVER committed.
+# Put them here locally; the repo must stay firmware-free.
+*.bin
+*.tar
+*.tar.md5
+*.tar.md5.txt
+!requirements.txt
+stock/
+dist/
+work/
+__pycache__/
+*.pyc
