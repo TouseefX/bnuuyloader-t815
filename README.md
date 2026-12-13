@@ -4,7 +4,7 @@ Port of [CVE-2026-21155](https://github.com/meowybnuuy/bnuuyloader) (boot-logo
 heap overflow → EL3) to the **Samsung SM-T815**, bootloader
 `T815N0KOS2CTJ3`.
 
-> ## Status: layout proven, function table 12 routines. Not bootable. Nothing to flash.
+> ## Status: layout proven, 19 routines identified, exploit path fully traced. Not bootable. Nothing to flash.
 >
 > This repository does **not** contain a working exploit. It contains verified
 > scaffolding, a partial function table derived from structural evidence, and an
@@ -42,28 +42,24 @@ heap base           0x24F00000
 mode-flag base      0x240CC848
 ```
 
-### Function table
+### The exploit path — fully traced
 
 ```
-printf              0x23E05848   proven
-boot                0x23E069C4   proven
-find_part_by_name   0x23E081EC   proven
-heap_init           0x23E06E68   proven
-malloc_core         0x23E070A8   proven -- the allocator itself
-malloc              0x23E07200   proven -- lock wrapper
-free                0x23E07224   proven
-get/set heap global 0x23E072A8 / 0x23E072B4   proven
-clear_framebuffer   0x23E13E98   proven
-jpeg_decoder        0x23E142A4   proven -- baseline-DCT Huffman decode
-jpeg_wrapper        0x23E144A8   proven
-decode_and_draw     0x23E144D4   proven
-
-load_file, load_logo, put_pixel                OPEN
+do_download        0x23E12158   prints "do_download", model "SM-T815N0"
+  load_logo        0x23E07C20   strcmp switch over PARAM image names
+    scr_draw_image 0x23E07B9C   loads the file, then blits
+      load_file    0x23E0A4E4   name -> buffer
+      image_decode 0x23E14920   *** the vulnerable routine ***
+        jpeg_parse 0x23E146DC   checks 0xFF 0xD8, sets up the decoder
 ```
 
-There is **no separate `malloc_large`** on the T815. See
-[`docs/FUNCTABLE.md`](docs/FUNCTABLE.md) for the evidence behind every line, the
-hand-off sequence in `boot`, and the overreach it caught.
+Also proven: `malloc` `0x23E07200` + core `0x23E070A8` + `free` `0x23E07224`,
+`boot` `0x23E069C4` with its hand-off sequence, `printf` `0x23E05848`,
+`find_part_by_name` `0x23E081EC`, and the boot-state block at `0x23E8C00C`.
+
+See [`docs/FUNCTABLE.md`](docs/FUNCTABLE.md) for the evidence behind every line,
+and [`docs/RETRACTION.md`](docs/RETRACTION.md) for the false identification this
+work corrected.
 
 ## What still has to happen
 

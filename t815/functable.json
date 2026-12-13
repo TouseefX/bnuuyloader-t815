@@ -47,33 +47,68 @@
       "evidence": "Takes a partition name in r0 (call site passes 'SYSTEM'). Walks records of 0x84 bytes ('add r5,r4,r4,lsl #5' then 'lsl #5' = i*132), name field at +0x40, compares with strcmp 0x23E03C68, returns the matching record. 18 callers.",
       "confidence": "high"
     },
-    "jpeg_decoder": {
-      "address": "0x23E142A4",
-      "evidence": "6-argument JPEG decoder using a baseline DCT Huffman table. Magic 0x4EC4EC4F (division by 26) at 0x23E142D8; 'sub r2,r3,#0x21' / 'cmp r2,#0x5d' / 'subls sb,r3,#0x20' bounds-checks a byte to 0..93; 'addls sb,r2,sb,lsl #5' indexes a 26-way x 32-byte table at 0x23E41EB8. Bit reader 'umull ip,r3,r1,ip' / 'lsr r3,r3,#4' / 'mls fp,r2,r3,ip'. This is the routine whose heap behaviour CVE-2026-21155 abuses.",
-      "confidence": "high"
-    },
-    "decode_and_draw": {
-      "address": "0x23E144D4",
-      "evidence": "Wrapper that builds a 0x100-byte descriptor, appends a formatted string (0x23E03D20 length + 0x23E04B6C format), then calls 0x23E144A8 with 6 arguments on the stack, which forwards to the decoder 0x23E142A4. Called by four separate partition/image loaders.",
-      "confidence": "high"
-    },
-    "jpeg_wrapper": {
-      "address": "0x23E144A8",
-      "evidence": "Thin 6-argument forwarder: 'mov ip,#2; str ip,[sp,#8]' then 'bl 0x23E142A4'. This is the seam the exploit's calibrated block has to be solved against.",
-      "confidence": "medium"
-    },
     "clear_framebuffer": {
       "address": "0x23E13E98",
       "evidence": "Loads width*height from a geometry block at 0x23E7511C, then zeroes that many words through a pointer stored at +8. 'dm  r3,{r1,r2}' / 'mul r1,r1,r2' / 'str r0,[r2],#4'.",
       "confidence": "high"
+    },
+    "text_renderer": {
+      "address": "0x23E142A4",
+      "evidence": "FALSE LEAD CORRECTED. Earlier claimed to be a JPEG decoder. It is a bitmap-font renderer: bounds-checks a byte to 0x21..0x7E (printable ASCII), subtracts 0x20, and indexes a 94-entry x 32-byte glyph atlas at 0x23E41EB8 via 'addls sb,r2,sb,lsl #5'. The atlas confirms it: glyph 1 is '!' and glyph 2 is '\"' (sparse 1-bpp patterns). Magic 0x4EC4EC4F is division by 26 used for pixel addressing, not Huffman decode.",
+      "confidence": "high"
+    },
+    "decode_and_draw": {
+      "address": "0x23E144D4",
+      "evidence": "Text drawing, not image decoding. Copies a 0x100-byte string into a stack buffer, appends a formatted value (strlen 0x23E03D20 + strcpy 0x23E04B6C), then calls the renderer with (x, y, colour) packed as r0=0x0A, r2=0xFF0000, r3=colour. Call site 0x23E05C7C loads 0x23E4A07C 'RECOVERY IS NOT SEANDROID ENFORCING'.",
+      "confidence": "high"
+    },
+    "main": {
+      "address": "0x23E02994",
+      "evidence": "Bootloader main entry. Prints the banner, reads PMU 0x207B848, dispatches on the boot-mode register at 0x105C090C (values 1/2/3), calls 0x23E17418 to fill the boot-state block, then initialises clocks and peripherals.",
+      "confidence": "medium"
+    },
+    "fill_boot_state": {
+      "address": "0x23E17418",
+      "evidence": "Fills the boot-state block at 0x23E8C00C. Nine movw/movt references to it. Allocates 0x200 via malloc, formats '%08X%08X%08X%08X' and copies into +0x18, sets +0x98 to 0x43 ('C'), and selects the boot medium string (e.g. 'SANDISK') into +0x18.",
+      "confidence": "high"
+    },
+    "load_file": {
+      "address": "0x23E0A4E4",
+      "evidence": "Loads a PARAM member by name and returns a buffer. Called by scr_draw_image as 'ldr r1,[pc]; mov r2,#0; bl 0x23E0A4E4' (name, 0) -> returns pointer or 0. Returns -1 on failure.",
+      "confidence": "high"
+    },
+    "load_logo": {
+      "address": "0x23E07C20",
+      "evidence": "Switches on the filename via strcmp against 'logo.jpg', 'warning.jpg', 'download.jpg', 'secure_error.jpg', 'download_error.jpg', 'lpm.jpg', 'lpm_wireless.jpg'. Printfs 'scr_draw_image', builds a 0x10-byte descriptor {ptr,@+4 index} then calls scr_draw_image.",
+      "confidence": "high"
+    },
+    "scr_draw_image": {
+      "address": "0x23E07B9C",
+      "evidence": "Takes (name, descriptor, index). Calls load_file to get the image, optionally clear_framebuffer, then 'ldm r4,{r0,r1,r2,r3}' (x,y,w,h) and calls 0x23E14920 with the buffer on the stack.",
+      "confidence": "high"
+    },
+    "image_decode": {
+      "address": "0x23E14920",
+      "evidence": "THE routine CVE-2026-21155 abuses. 'mov r0,#0x2c; bl malloc_core' allocates a 0x2C context; calls 0x23E146DC to parse; on failure falls back to 0x23E14254 (framebuffer fill); on success reads width/height/flags from the context and dispatches through a jump table indexed by 'ldr r1,[r6,#0xc]; sub r2,r1,#1; cmp r2,#0x1f; ldrls pc,[pc,r2,lsl #2]' (formats 1..32).",
+      "confidence": "high"
+    },
+    "jpeg_parse": {
+      "address": "0x23E146DC",
+      "evidence": "Real JPEG parser. Reads two bytes via 0x23E14648, requires byte0==0xFF and byte1==0xD8 (SOI), sets up a decoder context, installs function pointers 0x23E14618/0x23E14640/0x23E146A0/0x23E1469C/0x23E14644 and calls 0x23E29D90 / 0x23E2A1E0. Uses internal scanline buffers of width 0x1D0 at x=0x3E.",
+      "confidence": "high"
+    },
+    "image_loader_param": {
+      "address": "0x23E12158",
+      "evidence": "do_download(). Prints 'do_download', model string 'SM-T815N0' at 0x23E498E0, dispatches on boot mode (1..6), clears the framebuffer, fills it, and calls load_logo('download.jpg',0) at 0x23E121FC.",
+      "confidence": "high"
     }
   },
   "open": {
-    "_note": "NOT established. Do not substitute the T810 numbers.",
-    "load_file": null,
-    "load_logo": null,
+    "_note": "NOT established.",
     "put_pixel": null,
-    "md5_init": "0x23E15A90 identified but not renamed -- IV 0x67452301/0xEFCDAB89/0x98BADCFE present"
+    "framebuffer_stride": null,
+    "payload_base": null,
+    "jpeg_calibration": null
   },
   "global_ranking": {
     "_note": "Top call-targets by distinct caller count. Useful as a map of S-Boot's internal helpers.",
@@ -131,5 +166,10 @@
       "unknown_9a": "byte +0x9a",
       "handoff": "'ldr r3,[r4]' -> kernel entry; 'ldr r1,[r5,#0x24]' -> arg1; 'mov r2,r6' -> arg2; 'blx r3'; then hang"
     }
-  }
+  },
+  "retractions": [
+    "jpeg_decoder 0x23E142A4 -- was a font renderer",
+    "jpeg_wrapper 0x23E144A8 -- a text-drawing forwarder",
+    "decode_and_draw 0x23E144D4 -- text output"
+  ]
 }

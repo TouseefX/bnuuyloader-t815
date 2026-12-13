@@ -1,38 +1,67 @@
 # The T815 function table
 
-The payload needs a set of S-Boot routines. **Twelve are now established**, all
-by direct structural evidence — disassembly, call-graph shape, and call-site
-argument inspection. Three remain open.
+**Nineteen routines established**, every one by reading the code or its callers.
+Three earlier claims were wrong and are withdrawn — see
+[`RETRACTION.md`](RETRACTION.md). Nothing here rests on pattern similarity alone.
 
 Target: `sboot.bin` from `T815N0KOS2CTJ3`, SHA-256
 `97cd00e2…d36162`, runtime base `0x23DE2000`.
 
 ---
 
-## Proven table
+## The path that matters: PARAM image → decoder
 
-| routine | address | confidence | how it was identified |
-|---|---|---|---|
-| `printf` | `0x23E05848` | high | 261 callers; 978/1151 call sites pass a format string |
-| `boot` | `0x23E069C4` | high | prints `"\nStarting kernel at 0x%x...\n\n"`, then `blx r3` and hangs |
-| `find_part_by_name` | `0x23E081EC` | high | name in r0, walks 132-byte records, `strcmp` at `+0x40` |
-| `heap_init` | `0x23E06E68` | medium | seeds heap, PRNG, callback table |
-| **`malloc_core`** | **`0x23E070A8`** | high | 16-byte alignment, free-list, best-fit, split > 0x1f, returns `chunk+0x10` |
-| **`malloc`** | **`0x23E07200`** | high | lock wrapper; writes the same byte the core reads |
-| **`free`** | **`0x23E07224`** | high | header at `r0-8`, coalesces both directions |
-| get/set heap global | `0x23E072A8` / `0x23E072B4` | high | `return 0x240CD070` / write it |
-| `clear_framebuffer` | `0x23E13E98` | high | zeroes `width*height` words through `[geom+8]` |
-| **`jpeg_decoder`** | **`0x23E142A4`** | high | baseline-DCT Huffman decode — see below |
-| `decode_and_draw` | `0x23E144D4` | high | builds descriptor, calls the 6-arg forwarder |
-| `jpeg_wrapper` | `0x23E144A8` | medium | 6-arg forwarder to the decoder |
+This is the chain CVE-2026-21155 abuses. Every link is now identified.
 
-Also identified but not needed by the payload: MD5 init at `0x23E15A90`
-(IV `0x67452301`/`0xEFCDAB89`/`0x98BADCFE`), memset at `0x23E042C8`,
-`strcpy` at `0x23E057F0`, `strlen` at `0x23E03D20`, `strcmp` at `0x23E03C68`.
+```
+do_download            0x23E12158   prints "do_download", model "SM-T815N0"
+  clear_framebuffer    0x23E13E98   zeroes width*height words at [geom+8]
+  framebuffer fill     0x23E14254   fill rect (0,0,0x800,0x600)
+  load_logo            0x23E07C20   strcmp on filename -> descriptor
+    scr_draw_image     0x23E07B9C   loads the file, then blits
+      load_file        0x23E0A4E4   name -> buffer, returns -1 on failure
+      image_decode     0x23E14920   *** the vulnerable routine ***
+        jpeg_parse     0x23E146DC   checks 0xFF 0xD8 (SOI), sets up decoder
+```
+
+### `image_decode` = `0x23E14920`
+
+```
+0x23e14934  mov   r0, #0x2c
+0x23e14954  bl    #0x23e070a8      ; malloc_core(0x2C) -> decoder context
+0x23e14978  bl    #0x23e146dc      ; jpeg_parse(context, buf)
+0x23e1497c  cmp   r0, #1
+0x23e14980  beq   #0x23e149b0      ; parsed
+...
+0x23e149f0  cmp   r2, #0x1f
+0x23e149f4  ldrls pc, [pc, r2, lsl #2]   ; format dispatch, 1..32
+```
+
+On parse failure it falls back to `0x23E14254`, a plain framebuffer fill. On
+success it reads width, height and flags from the 0x2C-byte context and jumps
+through a table of 32 blit routines.
+
+### `jpeg_parse` = `0x23E146DC`
+
+```
+0x23e14704  bl    #0x23e14648     ; read 2 bytes
+0x23e14714  ldrb  r3, [sp, #8]
+0x23e14718  cmp   r3, #0xff
+0x23e1471c  beq   #0x23e14730
+0x23e14730  ldrb  r3, [sp, #9]
+0x23e14734  cmp   r3, #0xd8       ; SOI
+0x23e14738  bne   #0x23e14720     ; not a JPEG -> return 0
+```
+
+It then allocates a large stack frame (`sub sp, sp, #0x280`), initialises the
+decoder state via `0x23E29D90` / `0x23E2A1E0`, and installs five callbacks at
+`0x23E14618`, `0x23E14640`, `0x23E146A0`, `0x23E1469C`, `0x23E14644`.
+
+These two are the functions the calibrated 8×8 block must be solved against.
 
 ---
 
-## The allocator, completely mapped
+## The allocator, complete
 
 | routine | address |
 |---|---|
@@ -40,154 +69,81 @@ Also identified but not needed by the payload: MD5 init at `0x23E15A90`
 | **core allocator** | **`0x23E070A8`** |
 | **`malloc`** (locked) | **`0x23E07200`** |
 | **`free`** | **`0x23E07224`** |
-| get heap global | `0x23E072A8` |
-| set heap global | `0x23E072B4` |
+| get / set heap global | `0x23E072A8` / `0x23E072B4` |
 
-**Core (`0x23E070A8`)** — three independent tells:
-
-```
-0x23e0711c  add   ip, r0, #0xf
-0x23e07124  bic   ip, ip, #0xf        ; align to 16 bytes
-0x23e0719c  cmp   r2, #0x1f           ; split only if remainder > 0x1f
-0x23e071b8  str   ip, [r0, r2]!       ; carve
-0x23e071ac  add   r0, r0, #0x10       ; return chunk + 16-byte header
-```
-
-Free-list walk is first-fit with best-fit refinement:
-
-```
-0x23e0715c  cmp   ip, r2              ; big enough?
-0x23e07160  bhi   #0x23e0717c         ; no -> next
-0x23e07168  moveq r0, r3              ; first fit
-0x23e07174  cmp   r2, r4
-0x23e07178  movlo r0, r3              ; a smaller one is better
-```
-
-**`malloc` is proved to be the wrapper for that core** because both touch the
-same lock byte:
-
-```
-0x23e07204  movw  r4, #0xc848 ; movt r4, #0x240c    ; r4 = 0x240CC848
-0x23e07210  strb  r3, [r4, #0x824]                  ; set   lock 0x240CD06C
-0x23e07214  bl    #0x23e070a8                       ; -> core
-0x23e0721c  strb  r3, [r4, #0x824]                  ; clear lock
-
-0x23e07118  ldr   r2, [pc, #0xd8]                   ; literal 0x240CC848
-0x23e0712c  ldrb  r1, [r2, #0x824]                  ; read same lock
-```
-
-`0x240CC848 + 0x824 = 0x240CD06C`. One byte, two functions, one allocator.
-
-> **There is no `malloc_large` on the T815.** The T810's `malloc`/`malloc_large`
-> pair does not exist in this build; one core handles every size.
-
----
-
-## The JPEG decoder
-
-This is the routine whose heap behaviour the CVE abuses, so it got the closest
-reading. `0x23E142A4`, six arguments:
-
-```
-0x23e142d8  movw  ip, #0xec4f
-0x23e142dc  movt  ip, #0x4ec4        ; magic 0x4EC4EC4F = division by 26
-...
-0x23e142f8  ldrb  r3, [r1, ip]       ; next input byte
-0x23e14300  sub   r2, r3, #0x21
-0x23e1430c  cmp   r2, #0x5d          ; bounds: byte-0x21 <= 93
-0x23e14310  subls sb, r3, #0x20      ; index = byte - 0x20
-0x23e14324  addls sb, r2, sb, lsl #5 ; 26 entries x 32 bytes at 0x23E41EB8
-0x23e14314  umull ip, r3, r1, ip     ; bit-buffer multiply
-0x23e14330  lsr   r3, r3, #4
-```
-
-A 26-way table of 32-byte entries, indexed by a bounds-checked byte, feeding a
-multiply-shift bit reader: that is a baseline-DCT Huffman decode table. There is
-no ambiguity about what this function is.
-
-Call chain for the logo path:
-
-```
-decode_and_draw 0x23E144D4  (descriptor + formatted string)
-   -> jpeg_wrapper 0x23E144A8  (6-arg forwarder, "mov ip,#2; str ip,[sp,#8]")
-      -> jpeg_decoder 0x23E142A4
-```
-
-The exploit's calibrated 8x8 block has to be solved against `0x23E142A4`'s own
-allocation sequence. That work is still open.
+Core alignment `(r0+0xf)&~0xf`, first-fit with best-fit refinement, split only
+above `0x1f`, returns `chunk+0x10`. `malloc` is proved to wrap it because both
+touch the same byte at `0x240CD06C` (`0x240CC848 + 0x824`). **There is no
+`malloc_large` on the T815.**
 
 ---
 
 ## `boot` and the hand-off
 
-`boot` = `0x23E069C4`. The hand-off is on the page:
+`boot` = `0x23E069C4`, prints `"\nStarting kernel at 0x%x...\n\n"`:
 
 ```
-0x23e06b1c  ldr   r3, [r4]           ; r3 = kernel entry, from cell [0x23E8C00C]
+0x23e06b1c  ldr   r3, [r4]        ; kernel entry from cell [0x23E8C00C]
 0x23e06b20  mov   r0, #0
-0x23e06b24  ldr   r1, [r5, #0x24]    ; arg1  (r5 = 0x23E8C00C)
-0x23e06b28  mov   r2, r6             ; arg2
-0x23e06b2c  blx   r3                 ; jump to the kernel
-0x23e06b30  b     #0x23e06b30        ; never returns
+0x23e06b24  ldr   r1, [r5, #0x24] ; arg1  (r5 = 0x23E8C00C)
+0x23e06b28  mov   r2, r6          ; arg2
+0x23e06b2c  blx   r3
+0x23e06b30  b     #0x23e06b30     ; never returns
 ```
 
-The boot-state block at `0x23E8C00C` (all `.bss`, so zero on disk) has a
-pointer to the boot-args structure at `0x23E77164`, a `is_linux` byte at `+0x98`
-(set to `0x43` = `'C'` by the boot-mode logic), and two further bytes at
-`+0x99`/`+0x9A`. Nine references to this block sit in `0x23E17418`, which is
-what fills it.
+The boot-state block at `0x23E8C00C` is filled by `0x23E17418`, which allocates
+`0x200` via `malloc`, formats `"%08X%08X%08X%08X"` into `+0x18`, and sets
+`+0x98 = 0x43` (`'C'`).
 
 ---
 
-## Open — not guessed
+## Everything else proven
 
-| routine | state |
+| routine | address | evidence |
+|---|---|---|
+| `printf` | `0x23E05848` | 261 callers; 978/1151 sites pass a format string |
+| `find_part_by_name` | `0x23E081EC` | name in r0, 132-byte records, `strcmp` at `+0x40` |
+| `main` | `0x23E02994` | banner, PMU read, boot-mode dispatch |
+| `text_renderer` | `0x23E142A4` | **font** renderer, 94-glyph atlas at `0x23E41EB8` |
+| `decode_and_draw` | `0x23E144D4` | text output with colour `0xFF0000` |
+| `clear_framebuffer` | `0x23E13E98` | zeroes `width*height` words |
+| `fill_rect` | `0x23E14254` | framebuffer fill |
+| `load_file` | `0x23E0A4E4` | name → buffer |
+| `load_logo` | `0x23E07C20` | strcmp switch over filenames |
+| `scr_draw_image` | `0x23E07B9C` | load + blit |
+| `image_decode` | `0x23E14920` | 0x2C context, parse, 32-way dispatch |
+| `jpeg_parse` | `0x23E146DC` | `0xFF 0xD8` check |
+| `image_loader_param` | `0x23E12158` | `do_download`, model string |
+
+Also identified: `strlen` `0x23E03D20`, `strcpy` `0x23E057F0`, `strcmp`
+`0x23E03C68`, `memset` `0x23E042C8`, MD5 init `0x23E15A90`.
+
+---
+
+## Open
+
+| item | state |
 |---|---|
-| `load_file` | **open** — not separated from the eMMC readers |
-| `load_logo` | **open** — `"logo.jpg"` is only referenced from the LPM/charger splash path, not the boot logo path |
-| `put_pixel` | **open** — `clear_framebuffer` was found instead, which is not the same thing |
-
-**Why they stay empty.** A wrong `bl` target does not raise an error, it hangs —
-and a hang before the hand-back is the unrecoverable case on a device with no
-console and no download mode. The allocator and the decoders were worth solving
-properly because the payload must call them; a guessed address there would
-guarantee failure.
+| `put_pixel` | not identified — `clear_framebuffer` and `fill_rect` are different routines |
+| framebuffer stride | the blit routines index it; not yet extracted |
+| **payload base address** | not established for T815 |
+| **JPEG calibration** | blocked until the base address is known |
 
 ---
 
-## A wrong answer, caught
+## Method note
 
-`0x23E072CC` sits in the allocator region, is called from 13 sites, and an
-earlier ranking assigned `malloc`, `malloc_large` **and** `free` to it. All
-three were wrong. It is a command dispatcher:
+Two techniques failed and are demoted:
 
-```
-0x23e072e0  bl    #0x23e04340        ; read a 0x400-byte record
-0x23e072f4  bl    #0x23e05848        ; printf it
-0x23e072fc  cmp   r5, #0x64          ; 'd'
-0x23e07304  cmp   r5, #0x65          ; 'e'
-0x23e0730c  cmp   r5, #0x66          ; 'f'
-```
+1. **ranking by caller count** — assigned `malloc`, `malloc_large` and `free` to
+   one address, which turned out to be a command dispatcher;
+2. **structural pattern matching** — produced the false "JPEG decoder" that was
+   actually a font renderer.
 
-Three functions collapsing onto one address was the visible symptom. Reading the
-code is what caught it — and is why nothing above is filled in on ranking alone.
+What worked, every time:
 
----
+1. **follow the strings.** `"download.jpg"` led to `do_download`, then
+   `load_logo`, then `scr_draw_image`, then `image_decode`, then `jpeg_parse`.
+2. **read the caller, not just the callee.** Argument setup reveals intent.
 
-## Also established
-
-The `androidboot.*` property strings at `0x23E4A50C`–`0x23E4A648` are a
-**contiguous pointer table**, indexed at runtime, not a literal pool. That is why
-19 of 20 string anchors failed. A property of the code, not the tooling.
-
----
-
-## Status
-
-```
-proven        12 routines, including the whole allocator and the JPEG decoder
-open           3 routines (load_file, load_logo, put_pixel)
-layout         proven (docs/FINDINGS.md)
-JPEG calibration   open
-hardware validation   requires a PC
-```
+Both are now the only accepted evidence.
