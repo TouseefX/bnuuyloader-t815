@@ -158,6 +158,23 @@ uniform floor is small AC coefficients, and quantisation removes them.
 trap", but "the technique that gives exact control also makes the required values
 unreachable".
 
+## 5433 security: what a PARAM write actually touches
+
+Checked against `sboot.bin` rather than reasoned about:
+
+| check | verdict |
+|---|---|
+| does S-Boot verify PARAM's **format**? | **yes** -- `"%s: old j4fs param"` and `"%s: new ustar param"`, so the tar must parse as ustar. `assemble.py` keeps every member and the ustar headers, so this passes. |
+| does S-Boot verify PARAM's **signature**? | **no signature check exists for PARAM anywhere in the image.** `pit_check_signature` exists for PIT, `pit_check_system_signature` for images flashed by download; PARAM is read with `read_param_file` and drawn. That absence is why the exploit exists. |
+| TIMA / SEAndroid / dm-verity | they verify the **kernel and ramdisk** you boot. PARAM is not in their scope, and nothing here changes BOOT, RECOVERY or SYSTEM. |
+| KAP / KNOX / fuses | **already blown on this device**: `[EFUSE] warranty bit is already set.`, `androidboot.warranty_bit=1`. A fuse cannot be blown twice. |
+| **[CC MODE]** | a **carrier** check: `[CC MODE] Failed. Invalid Magic` and `DOWNLOAD IS BLOCKED BY CC MODE`. Only active on carrier-locked firmware. |
+| **`afw flag`** | the one to watch. `afw flag : %02X %02X %02X %02X` -- an **AFW (Android For Work) / KNOX-deferred-enrolment** flag. It lives in PARAM. If it is non-zero, rewriting PARAM could disturb a managed-device configuration. **This device's value is unknown and cannot be read without root.** |
+
+So: no new security fuse, no signature check on PARAM, and TIMA does not look at it.
+The one genuinely unknown item is the `afw flag`, and it matters only if this tablet
+was ever enrolled in a managed scheme, which a personal tablet normally is not.
+
 ## What I would do, in order
 
 0. **Do not flash. The image is invalid, and the reason is now a proof rather than a

@@ -74,6 +74,13 @@ EXPECTED_TAIL = "c0ff0f25"       # prev, written by the allocator, not by the im
 
 
 def build(value: int, art: Path | None = None) -> bytes:
+    if value:
+        raise SystemExit(
+            "only 0 is safe: a non-zero trap value lands in the heap block header, and\n"
+            "every non-zero header makes malloc_core walk a pointer it cannot follow.\n"
+            "Measured, not assumed -- see docs/VERDICT.md. The trap is therefore\n"
+            "disabled in this build, and the loader cannot fire."
+        )
     canvas = Image.new("RGB", (WIDE_W, WIDE_H), (0, 0, 0))
     if art is not None:
         img = Image.open(art).convert("RGB")

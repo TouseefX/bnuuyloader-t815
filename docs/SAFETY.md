@@ -129,3 +129,45 @@ quality is not.
 
 The audit makes the repository honest. It cannot make the port safe to flash, and
 it does not claim to.
+
+
+## The built image, audited
+
+`dist/param.bin`, sha256 `3b8f88850f90b18a…`, 1,216,512 bytes:
+
+| check | result |
+|---|---|
+| 29 members, names unchanged | pass |
+| every member but `logo.jpg` byte-identical | pass |
+| `logo.jpg` is 161,792 bytes, JPEG SOI present | pass |
+| JPEG ends at member `0x1C435`, before `0x20000` | pass |
+| loader present at member `0x20100` | pass (inert -- see below) |
+| image fits the 8 MiB partition | pass, 7,172,096 spare |
+| decodes through S-Boot's real decoder | **returned, no fault** |
+| heap head after decode | `size 0 free 0 next 0` |
+| would `malloc_core` follow it | **no** -- skipped, returns 0, cannot hang |
+| loader reachable | **no** -- no trap, so the decoder never hands it control |
+
+The last two lines are the safety argument: with the trap disabled, this image cannot
+execute the loader and cannot steer the allocator anywhere. It draws a 2048x2049
+picture and carries 44 bytes that never run.
+
+`check_trap` complains about the zeroed header, and that is correct for a *loader*
+build -- a zeroed block means no exploit. The gate is what would refuse `dist/` if
+someone tried to ship it as a working loader, and that refusal is the honest state of
+this image.
+
+## What a working loader would additionally need
+
+A trap header that is simultaneously:
+
+- `size` in `1..0x1FFFF0`
+- `free` non-zero
+- `next` a mapped pointer
+
+and, per the proof in `docs/VERDICT.md`, **no uniform colour can produce one**: a
+uniform byte `V` gives `size = next = V*0x01010101`, and the only `V` that lands in
+S-Boot's RAM (`0x24`) puts a twenty-times-too-large value in `size`.
+
+Per-byte control is required, and the DCT round trip at low contrast is exactly what
+removes it. That is the open problem.
