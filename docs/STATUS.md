@@ -18,7 +18,8 @@ One page, no spin. Last updated at commit `4c1eee8`.
 | The image assembler | refuses any unverified calibration block | `t815/forge.py` |
 | The install runbook + PC preflight | exits `DO NOT WRITE` on any failure | `INSTALL.md`, `tools/pc_preflight.sh` |
 | Extent checking for a rescue | refuses extents the dump cannot support | `t815/rescue.py` |
-| **S-Boot's allocator** | decoded from `malloc_core`/`free`, 6 invariants pass | `tools/heap_model.py`, `tools/test_heap.py` |
+| **S-Boot's allocator** | the real code runs under Unicorn, no model needed | `tools/full_decode.py` |
+| The allocator's two arenas | decoded from the flag at `0x240CD06C` | `TRACES.md` |
 
 Everything above is in the repo, pushed, and reproducible from the commands in the
 docs. `safety_check.py` passes 9/9.
@@ -40,15 +41,16 @@ retracted -- all three came from the harness, not the binary.
   2049 / 2060 / 2100 all fault inside `free` (`0x23E07230`), walking off the end of
   its own structures. That is a real finding and is **not** yet the exploit: the
   emulator aborts on an unmapped access where hardware would read it.
-- The real heap model now exists (`tools/heap_model.py`): a 2 MiB arena at
-  `0x24F00000` that carves blocks from its tail, best-fit, with a 0x10-byte header
-  of `{size, free, next, prev}`. Six invariants pass.
-- It has **not** yet been driven end to end by the decoder: with allocated blocks
-  far from the decode buffer, the row overflow no longer lands on a block header,
-  and modelling the exact end state needs the arena's real start -- the emulator
-  seeds `0x24F00000` from a literal, where hardware has already used part of it.
-- So the overflow is reproducible and the allocator is understood, but the two have
-  not been joined. That join is what a calibration needs.
+- The allocator is no longer modelled at all: `tools/full_decode.py` executes the
+  real `malloc_core` and `free`, which need no callbacks. Stock PARAM bytes decode
+  to a perfect match against Pillow (0 of 64,460 samples differ by more than 8).
+- It has **two** arenas, chosen by a flag at `0x240CD06C` that boot code sets:
+  `0x24F00000` (large) or `0x240CC848` (small). Which one the logo decoder draws
+  from is decided before the logo is drawn, and the emulator guesses it with `--sp`.
+- So the remaining unknown is not the allocator but **the flag's real value at logo
+  time**, which only a boot trace or hardware can settle.
+- A one-row height lie does not overflow: with the real allocator the 2049 image
+  stops on a NULL call before its last row is blitted.
 
 To finish it needs the engine's internal structures modelled — mapping how the
 component struct, the arithmetic decoder state and the per-length offset tables fit
