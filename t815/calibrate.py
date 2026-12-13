@@ -43,15 +43,17 @@ from full_decode import (  # noqa: E402
     build, IMAGE_DECODE, FILE_BUF, DECODE_BASE, SP_MALLOC, LARGE_SENTINEL,
     LARGE_BASE, SBOOT_BASE,
 )
-from unicorn import UcError, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_UNMAPPED  # noqa: E402
+from unicorn import (  # noqa: E402
+    UcError, UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_UNMAPPED,
+)
 from unicorn.arm_const import (  # noqa: E402
     UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
     UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP,
 )
 
-STRIDE = 0x1200
+STRIDE = 0x1200            # the stock stride; the real one comes from the decode
 WIDTH, HEIGHT = 1536, 2048
-LAST_ROW_END = DECODE_BASE + STRIDE * HEIGHT        # 0x24F00000
+BUFFER_END = DECODE_BASE + 0xC00000                # 0x24F00000, the arena header
 SMALL_SENTINEL = 0x23ECD058
 
 # The three PCs that write the decoded rows (R, G, B). Only these count as
@@ -67,6 +69,8 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
     uc.mem_write(SP_MALLOC, bytes([sp_malloc & 0xFF]))
 
     peak = {"high": 0, "n": 0, "overruns": 0}
+    # the limit is not known until the context is written, so the hook records the
+    # high-water mark and the judgement compares it against the real geometry.
 
     def on_write(u, access, address, size, value, user):
         if u.reg_read(UC_ARM_REG_PC) not in BLIT_PCS:
@@ -75,12 +79,20 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
         end = address + size
         if end > peak["high"]:
             peak["high"] = end
-        if end > LAST_ROW_END:
-            peak["overruns"] += 1
         return True
 
     uc.hook_add(UC_HOOK_MEM_WRITE, on_write, begin=DECODE_BASE,
                 end=LARGE_BASE + 0x200000)
+
+    # image_decode 0x23E14978 calls jpeg_parse(params, ctx) with the context in r1.
+    # Capturing it there is arena-independent; reading a fixed address only works
+    # when the small arena happens to place it in the same spot every time.
+    seen_ctx = {"ptr": 0}
+
+    def on_parse(u, address, size, user):
+        seen_ctx["ptr"] = u.reg_read(UC_ARM_REG_R1)
+
+    uc.hook_add(UC_HOOK_CODE, on_parse, begin=0x23E14978, end=0x23E14978)
 
     faults = []
 
@@ -110,8 +122,19 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
     def u32(addr: int) -> int:
         return struct.unpack("<I", uc.mem_read(addr, 4))[0]
 
+    ctx_ptr = seen_ctx["ptr"]
+    if ctx_ptr:
+        ctx = struct.unpack("<8I", uc.mem_read(ctx_ptr, 0x20))
+    else:
+        ctx = (0,) * 8
+    real_w, real_h = ctx[0], ctx[1]
+    real_stride = ctx[4] if ctx[4] else (real_w * 3)
     return {
         "status": status,
+        "width": real_w,
+        "height": real_h,
+        "stride": real_stride,
+        "last_row_end": DECODE_BASE + real_stride * real_h,
         "r0": r0,
         "faults": faults,
         "writes": peak["n"],
@@ -122,7 +145,8 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
         "heap_next": u32(LARGE_SENTINEL + 0x18),
         "heap_prev": u32(LARGE_SENTINEL + 0x1C),
         "small_next": u32(SMALL_SENTINEL + 0x18),
-        "context": struct.unpack("<8I", uc.mem_read(0x240CD03C, 0x20)),
+        "context": ctx,
+        "context_ptr": ctx_ptr,
     }
 
 
@@ -139,14 +163,24 @@ def judge(report: dict, expect_head: tuple[int, int] | None = None) -> tuple[boo
         notes.append("ok 1/3: decodes cleanly, no fault")
 
     high = report["high"]
-    if report["overruns"]:
+    limit = report["last_row_end"]
+    if not report.get("context_ptr") or not report["width"]:
         ok = False
-        notes.append(f"REFUSED 2/3: the blit wrote to {high:#010x}, "
-                     f"{high - LAST_ROW_END:#x} past the last row at {LAST_ROW_END:#010x} "
-                     f"({report['overruns']} blit writes beyond it)")
+        notes.append("REFUSED 2/3: the decoder never built a context, so the "
+                     "geometry is unknown and cannot be declared safe")
+        return ok, notes
+    geom = f"{report['width']}x{report['height']} stride {report['stride']:#x}"
+    if high > BUFFER_END and limit > BUFFER_END:
+        ok = False
+        notes.append(f"REFUSED 2/3: {geom}; the last row ends at {limit:#010x}, "
+                     f"{limit - BUFFER_END:#x} PAST the buffer end {BUFFER_END:#010x}")
+    elif high > limit:
+        ok = False
+        notes.append(f"REFUSED 2/3: {geom}; the blit wrote to {high:#010x}, "
+                     f"{high - limit:#x} past the last row at {limit:#010x}")
     else:
-        notes.append(f"ok 2/3: the blit stays inside, highest pixel write {high:#010x}, "
-                     f"{LAST_ROW_END - high:#x} short of the last row")
+        notes.append(f"ok 2/3: {geom}; highest pixel write {high:#010x}, "
+                     f"{limit - high:#x} short of the last row at {limit:#010x}")
 
     head = (report["heap_head"], report["heap_size"])
     if expect_head is None:

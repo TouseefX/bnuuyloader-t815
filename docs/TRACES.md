@@ -532,6 +532,32 @@ genuine 2050-row JPEG       ok 1/3   REFUSED 2/3 -- blit reaches 0x24C02400,
 So the tool distinguishes all three states it needs to: safe, lying, and genuinely
 overflowing.
 
+### The edge matrix
+
+The stride comes from the **width**, not the height, so width is the lever that
+matters:
+
+| input | verdict | what it proves |
+|---|---|---|
+| stock 1536x2048 | ok 1/3, ok 2/3 | `0x1200` stride, 9,437,184 blit writes, stops exactly at `0x24C00000` |
+| lying 1536x2049 | REFUSED 1/3 | `jpeg_parse` stops on a NULL call before the extra row |
+| genuine 1536x2050 | ok 1/3, REFUSED 2/3 | writes `0x2400` past the last row |
+| 2048x2048 | REFUSED 1/3, **ok 2/3** | stride `0x1800`; 2048 rows fill the buffer **exactly** to `0x24F00000` |
+| 2049x2048 | REFUSED 1/3, REFUSED 2/3 | stride `0x1804`; the last row ends `0x2000` past the buffer |
+
+The 2048-wide case is the sharp one: `0x1800 * 2048 = 0xC00000` exactly, so the blit
+lands its final pixel on the arena's block header with **zero** margin, and check 2
+says so. Overflow needs **width > 2048**; 2049 clears it by exactly `0x2000`.
+
+### An untested path that may explain the width faults
+
+Both wide cases fault at `0x23E13E1C`, writing to the framebuffer. The width is
+copied into a field the blit uses, but `scr_draw_image` passes a fixed destination
+(`0x67000000`), so a 2048-wide row runs off the framebuffer the driver was
+initialised for. That field is **not decoded**, and I am not going to guess whether
+the real blit clips to it or ignores it -- the two answers differ by whether a wide
+logo is a controlled write or a crash.
+
 ## Why this is still not a calibration
 
 A forged loader needs all three checks on a logo that carries code. What exists now is
