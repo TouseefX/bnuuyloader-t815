@@ -36,17 +36,44 @@
       "address": "0x23E06E68",
       "evidence": "Initialises the heap and runs a 32-bit multiply-shift PRNG sequence ('umull ... lsr r7,#0xd', magic 0xD1B71759 and 0x51EB851F) plus timing calls through a callback table. Called before first allocation.",
       "confidence": "medium"
+    },
+    "boot": {
+      "address": "0x23E069C4",
+      "evidence": "Prints '\\nStarting kernel at 0x%x...\\n\\n' and '[Recovery Check] This is boot image\\n'. The hand-off is literal: 'ldr r3,[r4]' (kernel entry, cell 0x23E8C00C) / 'ldr r1,[r5,#0x24]' / 'mov r2,r6' / 'blx r3' / 'b .' (hang). r4=r5=0x23E8C00C.",
+      "confidence": "high"
+    },
+    "find_part_by_name": {
+      "address": "0x23E081EC",
+      "evidence": "Takes a partition name in r0 (call site passes 'SYSTEM'). Walks records of 0x84 bytes ('add r5,r4,r4,lsl #5' then 'lsl #5' = i*132), name field at +0x40, compares with strcmp 0x23E03C68, returns the matching record. 18 callers.",
+      "confidence": "high"
+    },
+    "jpeg_decoder": {
+      "address": "0x23E142A4",
+      "evidence": "6-argument JPEG decoder using a baseline DCT Huffman table. Magic 0x4EC4EC4F (division by 26) at 0x23E142D8; 'sub r2,r3,#0x21' / 'cmp r2,#0x5d' / 'subls sb,r3,#0x20' bounds-checks a byte to 0..93; 'addls sb,r2,sb,lsl #5' indexes a 26-way x 32-byte table at 0x23E41EB8. Bit reader 'umull ip,r3,r1,ip' / 'lsr r3,r3,#4' / 'mls fp,r2,r3,ip'. This is the routine whose heap behaviour CVE-2026-21155 abuses.",
+      "confidence": "high"
+    },
+    "decode_and_draw": {
+      "address": "0x23E144D4",
+      "evidence": "Wrapper that builds a 0x100-byte descriptor, appends a formatted string (0x23E03D20 length + 0x23E04B6C format), then calls 0x23E144A8 with 6 arguments on the stack, which forwards to the decoder 0x23E142A4. Called by four separate partition/image loaders.",
+      "confidence": "high"
+    },
+    "jpeg_wrapper": {
+      "address": "0x23E144A8",
+      "evidence": "Thin 6-argument forwarder: 'mov ip,#2; str ip,[sp,#8]' then 'bl 0x23E142A4'. This is the seam the exploit's calibrated block has to be solved against.",
+      "confidence": "medium"
+    },
+    "clear_framebuffer": {
+      "address": "0x23E13E98",
+      "evidence": "Loads width*height from a geometry block at 0x23E7511C, then zeroes that many words through a pointer stored at +8. 'dm  r3,{r1,r2}' / 'mul r1,r1,r2' / 'str r0,[r2],#4'.",
+      "confidence": "high"
     }
   },
   "open": {
     "_note": "NOT established. Do not substitute the T810 numbers.",
-    "boot": null,
     "load_file": null,
-    "find_part_by_name": null,
     "load_logo": null,
-    "jpeg_wrapper": null,
-    "decode_and_draw": null,
-    "put_pixel": null
+    "put_pixel": null,
+    "md5_init": "0x23E15A90 identified but not renamed -- IV 0x67452301/0xEFCDAB89/0x98BADCFE present"
   },
   "global_ranking": {
     "_note": "Top call-targets by distinct caller count. Useful as a map of S-Boot's internal helpers.",
@@ -93,5 +120,16 @@
   },
   "warnings": {
     "0x23E072CC": "NOT an allocator despite sitting in the allocator region and being called by 13 sites. It is a command dispatcher: reads a 0x400-byte record via 0x23E04340 then switches on cmp r5,#0x64..#0x69 (ASCII 'd'..'i'). Earlier ranking wrongly attributed malloc/malloc_large/free to this address."
+  },
+  "boot_state": {
+    "_note": "The block boot() reads to hand off. Offsets relative to RUNTIME_BASE.",
+    "address": "0x23E8C00C",
+    "fields": {
+      "points_to": "0x23E77164 (boot-args structure; boot() loads it as r0 then zeroes 0x10 bytes)",
+      "is_linux": "byte +0x98, set to 0x43 ('C') by the boot-mode logic",
+      "unknown_99": "byte +0x99",
+      "unknown_9a": "byte +0x9a",
+      "handoff": "'ldr r3,[r4]' -> kernel entry; 'ldr r1,[r5,#0x24]' -> arg1; 'mov r2,r6' -> arg2; 'blx r3'; then hang"
+    }
   }
 }
