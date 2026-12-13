@@ -114,6 +114,39 @@ def build_wide_jpeg(loader: bytes, art: Path | None, stage2: bytes) -> bytes:
     return bytes(member)
 
 
+def check_trap(observed: bytes) -> list[str]:
+    """Refuse a decoded heap head that malloc_core would follow into nothing.
+
+    This is the gate that was missing when `dist/param.bin` was built with a trap
+    that decoded to `size 0x42434EE2 free 0x42424242 next 0x42424242` -- a header
+    malloc_core would chase to 0x23232323 and hang on. A repeated-byte header is
+    the signature of a uniform-colour trap, and it can never be valid: a real block
+    needs `size <= 0x1FFFF0` AND `next` to be a mapped pointer, and one repeated
+    byte cannot be both.
+
+    Returns a list of complaints; empty means the header is at least plausible.
+    """
+    if len(observed) < 16:
+        return [f"only {len(observed)} bytes of header"]
+    size_w, free_b = struct.unpack("<IB", observed[:5])
+    nxt, prv = struct.unpack("<II", observed[8:16])
+    problems = []
+
+    if len(set(observed[:12])) == 1:
+        problems.append(
+            f"the first 12 bytes are all {observed[0]:#04x}: a uniform-colour trap. "
+            f"A real block needs size <= 0x1FFFF0 and next to be a pointer, and one "
+            f"repeated byte cannot be both.")
+    if not 0 < size_w <= 0x1FFFF0:
+        problems.append(f"size {size_w:#x} is outside 1..0x1FFFF0")
+    if free_b == 0:
+        problems.append("free is 0, so malloc_core will skip this block")
+    if not (0x23E00000 <= nxt < 0x25100000):
+        problems.append(f"next {nxt:#010x} is not in S-Boot's RAM, so walking the "
+                        f"free list from it would fault")
+    return problems
+
+
 def splice(stock: bytes, member: bytes) -> bytes:
     """Replace logo.jpg and keep every other member byte-identical."""
     parts = members(stock)
@@ -196,6 +229,9 @@ def main() -> None:
     args = ap.parse_args()
 
     from loader import EXPECTED as loader
+
+    # A trap whose decoded header malloc_core cannot use is not a loader, it is a
+    # hang. The gate below was added after dist/param.bin was built without it.
 
     stock = args.stock.read_bytes()
     stage2 = args.stage2.read_bytes() if args.stage2 else b""

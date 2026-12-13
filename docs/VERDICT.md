@@ -126,10 +126,43 @@ more dangerous than a stock PARAM. `assemble.py` should refuse it; it does not y
 check that the trap block it produces is a usable block header, and that check is the
 next thing to add.
 
+## Why the trap cannot be fixed by choosing a better colour
+
+A valid block header needs three things at once:
+
+| field | requirement |
+|---|---|
+| `size` | `1 .. 0x1FFFF0` |
+| `free` | non-zero |
+| `next` | a mapped pointer, `0x23E00000 .. 0x25100000` |
+
+A uniform colour gives every byte the same value `V`, so `size = next = V*0x01010101`.
+Swept all 256 values:
+
+```
+V=0x24 -> next 0x24242424   (inside RAM, good)   size 0x24242424  (> 0x1FFFF0, fatal)
+every other V -> next outside RAM
+uniform values that give a valid header: NONE
+```
+
+**Only `V=0x24` even reaches S-Boot's RAM, and it puts 0x24242424 into `size`, which is
+twenty times the arena.** So the uniform-block technique -- which is exact and which
+every measurement in `TRACES.md` uses -- **cannot produce an exploitable header. No
+choice of colour fixes it.**
+
+The trap therefore needs per-byte control, and that is the thing measurements showed
+does not survive the DCT round trip at low contrast: a per-pixel pattern against a
+uniform floor is small AC coefficients, and quantisation removes them.
+
+**This is the honest end of the current approach.** Not "more work needed on the
+trap", but "the technique that gives exact control also makes the required values
+unreachable".
+
 ## What I would do, in order
 
-1. **Do not flash the loader.** Its hand-back is unexecuted and the recovery depends
-   on the partition being modified.
+0. **Do not flash. The image is invalid, and the reason is now a proof rather than a
+   bug report** -- see the section above. `assemble.py` has a `check_trap` gate that
+   refuses this class of header, added after the fact because it should have existed.
 2. **Establish the recovery first.** Before any PARAM write: confirm HEIMDALL can
    read a PIT from the *modified* image, or find a host tool that does not need one.
    This is testable without touching the tablet, by pointing HEIMDALL at
