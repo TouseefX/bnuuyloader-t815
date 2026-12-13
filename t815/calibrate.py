@@ -67,8 +67,12 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
     uc = build(sboot)
     uc.mem_write(FILE_BUF, image)
     uc.mem_write(SP_MALLOC, bytes([sp_malloc & 0xFF]))
+    try:
+        head_before = bytes(uc.mem_read(LARGE_BASE, 0x20))
+    except UcError:
+        head_before = bytes(0x20)
 
-    peak = {"high": 0, "n": 0, "overruns": 0}
+    peak = {"high": 0, "n": 0}
     # the limit is not known until the context is written, so the hook records the
     # high-water mark and the judgement compares it against the real geometry.
 
@@ -122,6 +126,11 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
     def u32(addr: int) -> int:
         return struct.unpack("<I", uc.mem_read(addr, 4))[0]
 
+    try:
+        head_after = bytes(uc.mem_read(LARGE_BASE, 0x20))
+    except UcError:
+        head_after = bytes(0x20)
+
     ctx_ptr = seen_ctx["ptr"]
     if ctx_ptr:
         ctx = struct.unpack("<8I", uc.mem_read(ctx_ptr, 0x20))
@@ -139,8 +148,9 @@ def probe(sboot: bytes, image: bytes, sp_malloc: int = 1) -> dict:
         "faults": faults,
         "writes": peak["n"],
         "high": peak["high"],
-        "overruns": peak["overruns"],
-        "heap_head": LARGE_SENTINEL,
+        "head_before": head_before,
+        "head_after": head_after,
+        "heap_head": LARGE_BASE,
         "heap_size": u32(LARGE_SENTINEL + 0x24),
         "heap_next": u32(LARGE_SENTINEL + 0x18),
         "heap_prev": u32(LARGE_SENTINEL + 0x1C),
@@ -163,12 +173,45 @@ def judge(report: dict, expect_head: tuple[int, int] | None = None) -> tuple[boo
         notes.append("ok 1/3: decodes cleanly, no fault")
 
     high = report["high"]
-    limit = report["last_row_end"]
     if not report.get("context_ptr") or not report["width"]:
         ok = False
         notes.append("REFUSED 2/3: the decoder never built a context, so the "
                      "geometry is unknown and cannot be declared safe")
         return ok, notes
+
+    limit = report["last_row_end"]
+    geom = f"{report['width']}x{report['height']} stride {report['stride']:#x}"
+
+    # Upstream's rule, in its own words: the 16 bytes at 0x24F00000 must be the
+    # heap head the loader is forged for, and nothing may be written past the
+    # *overflowing* row. The overflowing row is the one that ends at `limit`.
+    row_end = limit
+    if high > row_end:
+        ok = False
+        notes.append(f"REFUSED 2/3: {geom}; something wrote to {high:#010x}, "
+                     f"{high - row_end:#x} past the end of the last row "
+                     f"({row_end:#010x}). The last row may overflow onto the heap "
+                     f"head; nothing may overflow past the last row.")
+    else:
+        notes.append(f"ok 2/3: {geom}; highest write {high:#010x}, "
+                     f"inside the last row that ends at {row_end:#010x}")
+
+    # 3: the heap head itself
+    head_now = report["head_after"][:16]
+    if expect_head is None:
+        notes.append(f"3/3 unset: the 16 bytes at {LARGE_BASE:#010x} are "
+                     f"{head_now.hex()}; pass --expect-block to check them against "
+                     f"a forged heap block")
+    elif head_now == expect_head:
+        notes.append(f"ok 3/3: the 16 bytes at {LARGE_BASE:#010x} are exactly "
+                     f"the forged block {head_now.hex()}")
+    else:
+        ok = False
+        notes.append(f"REFUSED 3/3: the bytes at {LARGE_BASE:#010x} are "
+                     f"{head_now.hex()}, the loader is forged for "
+                     f"{expect_head.hex()}")
+
+    return ok, notes
     geom = f"{report['width']}x{report['height']} stride {report['stride']:#x}"
     if high > BUFFER_END and limit > BUFFER_END:
         ok = False
@@ -202,15 +245,18 @@ def main() -> None:
     ap.add_argument("--sboot", type=Path, default=Path("/home/user/sboot/x/sboot.bin"))
     ap.add_argument("--image", required=True, type=Path)
     ap.add_argument("--sp", type=int, default=1)
-    ap.add_argument("--expect-head", default=None,
-                    help="SENTINEL:SIZE, e.g. 0x23ecd048:0x1ffff0")
+    ap.add_argument("--expect-block", default=None,
+                    help="the 16 bytes the heap head must hold, as hex, e.g. "
+                         "f0ff1f0001000000...")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
 
     expect = None
-    if args.expect_head:
-        s, _, z = args.expect_head.partition(":")
-        expect = (int(s, 0), int(z, 0))
+    if args.expect_block:
+        raw = bytes.fromhex(args.expect_block.replace(" ", ""))
+        if len(raw) != 16:
+            ap.error("--expect-block must be 16 bytes (32 hex characters)")
+        expect = raw
 
     report = probe(args.sboot.read_bytes(), args.image.read_bytes(), args.sp)
     ok, notes = judge(report, expect)
@@ -221,14 +267,15 @@ def main() -> None:
     if args.verbose:
         print(f"  context at 0x240CD03C: "
               + " ".join(f"{v:#x}" for v in report["context"]))
-        print(f"  small sentinel next: {report['small_next']:#010x}")
+        print(f"  heap head before: {report['head_before'][:16].hex()}")
+        print(f"  heap head after:  {report['head_after'][:16].hex()}")
         print(f"  writes counted: {report['writes']}")
 
     if ok and expect is not None:
         print("\nCALIBRATED -- all three checks met")
         raise SystemExit(0)
     if ok:
-        print("\nSAFE BUT UNCALIBRATED -- pass --expect-head to close the third check")
+        print("\nSAFE BUT UNCALIBRATED -- pass --expect-block to close the third check")
         raise SystemExit(2)
     print("\nREFUSED")
     raise SystemExit(1)

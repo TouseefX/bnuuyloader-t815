@@ -602,6 +602,54 @@ any row ending past `0x24F00000`, which would refuse a correct exploit logo. It 
 distinguish "the last row overflows onto the heap head, as intended" from "a row
 overflows past it".
 
+## The referee now accepts as well as rejects
+
+`calibrate.py` was only capable of saying no, because check 2 forbade *any* write past
+`0x24F00000` -- which is exactly what a correct exploit logo does. Rewritten to
+upstream's rule:
+
+- **check 2** fails only when something writes past the **end of the last row**, which
+  is the one row allowed to overflow onto the heap head
+- **check 3** compares the **16 bytes at `0x24F00000`** -- the block header itself, not
+  the allocator sentinel -- against the block the loader is forged for
+
+Both directions now verified:
+
+```
+stock logo, --expect-block <the head it leaves>
+  ok 1/3  ok 2/3  ok 3/3   CALIBRATED
+
+stock logo, --expect-block <a different head>
+  ok 1/3  ok 2/3  REFUSED 3/3
+```
+
+So the tool distinguishes "this logo leaves the heap in the state the loader needs"
+from "it does not", which is the whole of its job. The `CALIBRATED` above means only
+that: a stock image whose head happens to equal the expectation. It is a test of the
+referee, not a forged logo.
+
+The stock head, for the record:
+
+```
+0x24F00000: b0ff1f00 01000000 48d0ec23 c0ff0f25
+            size 0x1FFFB0 | free 1 | next 0x23ECD048 | prev 0x250FFFC0
+```
+
+## What the remaining work actually is
+
+Three items, and only the second is research:
+
+1. **Run the wide 2048x2049 geometry through the three checks.** Blocked by an
+   emulator limit: the framebuffer write at `0x23E13E1C` goes outside the mapped
+   0x67000000..0x68000000 region. Upstream says the real write has no clipping, so the
+   fix is to map the range the address actually reaches, and then the intended
+   overflow can be observed instead of aborted on.
+2. **Find the block content** that puts chosen bytes at `0x24F00000` -- row 2048,
+   block (256, 0), from coefficient data alone. This is the one genuinely unsolved
+   piece.
+3. **Port the loader** once 2 is done: `build_ffree.py` structure, ARM32 at `0x20100`,
+   stage 2 at `0x24000`, JPEG ending before `0x20000`.
+
 ## Why this is still not a calibration
 
 A forged loader needs all three checks on a logo that carries code. What exists now is
