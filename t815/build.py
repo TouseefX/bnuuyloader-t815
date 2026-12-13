@@ -10,17 +10,17 @@ Run it to see the current prerequisite state:
 
     python3 t815/build.py --sboot /path/to/sboot.bin --stock-param /path/to/param.bin
 
-Prerequisites, in the order they must be satisfied:
+Prerequisites:
 
-  1. sboot.bin matches T815N0KOS2CTJ3     (automatic -- verified by hash/scan)
-  2. param.bin is the stock one           (automatic -- logo.jpg present)
-  3. the payload base address is known    (OPEN -- see docs/NEXT.md)
-  4. the function table is complete       (OPEN -- 3 routines missing)
-  5. the JPEG block is calibrated         (OPEN -- must be solved per bootloader)
-  6. the payload is compiled              (blocked by 3 and 4)
+  1. sboot.bin matches T815N0KOS2CTJ3     checked here
+  2. param.bin is the stock one           checked here
+  3. the JPEG block is calibrated         OPEN -- the only static blocker left
+  4. the payload is compiled              blocked by 3
 
-Steps 1 and 2 are checked here. Steps 3-5 have no implementation yet and this
-script will not pretend otherwise.
+Closed since this script was written: the payload base address (0x24300000,
+proven), the decoder context layout, and the whole function table. Steps 1 and 2
+are checked here; 3 and 4 have no implementation and this script will not pretend
+otherwise.
 """
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def main() -> None:
     ok &= check_param(args.stock_param)
     print()
 
-    print("[3..5] prerequisites with no implementation yet")
+    print(f"[3..{2 + len(UNRESOLVED)}] prerequisites with no implementation yet")
     for name, why in UNRESOLVED:
         print(f"    BLOCKED  {name}")
         for line in why.split(". "):
@@ -131,7 +131,7 @@ def main() -> None:
         print("RESULT: input files do not match this port. Nothing produced.")
         raise SystemExit(1)
 
-    print("RESULT: inputs verified, but 3 prerequisites are unimplemented.")
+    print(f"RESULT: inputs verified, but {len(UNRESOLVED)} prerequisite(s) are unimplemented.")
     print()
     print("No param.bin has been produced. This is deliberate: the failure mode")
     print("of a wrong build here is a hang before the hand-back, which on this")
