@@ -66,10 +66,38 @@ def test_unknown_pointer_is_reported():
         return
     raise AssertionError("expected UnknownBlock")
 
+def test_arena_exhaustion_is_refused():
+    """malloc_core returns 0 when nothing fits; the model must too, not overrun."""
+    h = Heap(FakeMem()); h.init_arena()
+    got = 0
+    for _ in range(200):
+        p = h.malloc(0x20000)
+        if p is None:
+            break
+        got += 1
+    assert got < 200, "expected exhaustion before 200 x 0x20000"
+    assert h.malloc(0x20000) is None, "exhausted arena must return None"
+    spans = sorted((b.addr, b.addr + HEAD + b.size) for b in h._walk())
+    for (a1, e1), (a2, e2) in zip(spans, spans[1:]):
+        assert e1 <= a2, "exhaustion left overlapping blocks"
+    print(f"  ok  arena exhausts after {got} allocations, returns None, no overlap")
+
+def test_free_then_malloc_reuses_space():
+    h = Heap(FakeMem()); h.init_arena()
+    a = h.malloc(0x1000); b = h.malloc(0x1000); c = h.malloc(0x1000)
+    h.free(b); h.free(c)
+    d = h.malloc(0x1800)
+    assert d is not None, "freed space should be reusable"
+    spans = sorted((x.addr, x.addr + HEAD + x.size) for x in h._walk())
+    for (a1, e1), (a2, e2) in zip(spans, spans[1:]):
+        assert e1 <= a2, "reuse produced an overlap"
+    print("  ok  freed space is reused without overlap")
+
 if __name__ == "__main__":
     print("heap_model invariants:")
     for fn in (test_initial_arena, test_blocks_never_overlap, test_carves_from_the_tail,
                test_whole_block_when_remainder_is_small, test_free_coalesces,
-               test_unknown_pointer_is_reported):
+               test_unknown_pointer_is_reported, test_arena_exhaustion_is_refused,
+               test_free_then_malloc_reuses_space):
         fn()
     print("all heap_model invariants hold")

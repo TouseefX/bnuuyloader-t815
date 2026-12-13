@@ -558,6 +558,50 @@ initialised for. That field is **not decoded**, and I am not going to guess whet
 the real blit clips to it or ignores it -- the two answers differ by whether a wide
 logo is a controlled write or a crash.
 
+## The exploit geometry, from upstream, and what it means here
+
+`docs/RESCUE-T815.md` and every note above treated the block abstractly. Upstream's
+`SPLASH.md` states it exactly, and it matches the arithmetic measured here:
+
+| | upstream wide | measured here |
+|---|---|---|
+| image | **2048 x 2049** | 2048 x 2049 |
+| stride | 6144 = `0x1800` | `0x1800` |
+| `0x1800 * 2048` | — | `0xC00000`, exactly the buffer |
+| row 2048 starts at | the heap head | `0x24F00000` -- confirmed |
+| the trapped block | **row 2048, block (256, 0)** | row 2048 confirmed |
+| JPEG must end before | `0x20000` (131,072) | — |
+
+Three things follow, and the first is important.
+
+**1. The wide logo reaches the blit here.** A 2048x2049 image does **not** stop at
+check 1 the way the 1536-wide ones did: it decodes far enough to blit row 2048 and
+lands it on `0x24F00000`. So the mechanism this port needs is now reachable in the
+harness, which it was not twenty turns ago.
+
+**2. That row goes to the framebuffer first, and the harness stops there.**
+The row is drawn before it is decoded into the buffer, through the pixel writer at
+`0x23E13E1C`:
+
+```
+0x23E13E14  rsb r4, r0, r4        r4 = (height-1) - y
+0x23E13E18  mla r4, ip, r4, r1    r4 = stride*(height-1-y) + x
+0x23E13E1C  str r2, [r3, r4, lsl #2]
+```
+
+`r3` is the framebuffer **base** and the address is never range-checked. With a fixed
+`0x67000000` destination and a 2048-wide row, the address goes past the framebuffer.
+`SPLASH.md` says there is no clipping and no test of the height, so on hardware that
+write lands somewhere real; the harness aborts because the address is unmapped here.
+**That abort is a harness limit, not the binary refusing.**
+
+**3. Check 2 is stricter than upstream.** Upstream accepts the image when the *16
+bytes at `0x24F00000`* are the forged head and nothing is written past the last row --
+where "the last row" is row 2048, the one that overflows. This port's check 2 fails
+any row ending past `0x24F00000`, which would refuse a correct exploit logo. It must
+distinguish "the last row overflows onto the heap head, as intended" from "a row
+overflows past it".
+
 ## Why this is still not a calibration
 
 A forged loader needs all three checks on a logo that carries code. What exists now is
