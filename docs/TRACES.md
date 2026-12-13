@@ -409,6 +409,53 @@ whole block is handed back (`0x23E0719C`).
 | forward coalesce on free | decoded |
 | **backward coalesce order** | **standard order, not decoded** -- `0x23E07240` reads `[r0,#-0x10]` after `subeq r0,r0,#0x10` and does not reduce to one defensible meaning. Marked as such in the module; it affects where a freed block merges, not whether an overflow is caught. |
 
+## The join: geometry says yes, the decoder says no
+
+`0x24300000 + 0x1200*2048 = 0x24F00000` exactly. So a 2049-row image would write its
+last row straight onto the arena's block header -- size, free flag, next and prev all
+attacker-controlled. That is the cleanest possible statement of the primitive, and it
+is why the join was worth attempting.
+
+Driven with the real heap model, it does not happen:
+
+```
+claims 2048  RETURNED   writes touching the arena header: 0
+             header stays 0x1FFFB0 / free 1 / next 0x250FFFC0 / prev 0x23ECD048
+
+claims 2049  stopped    writes touching the arena header: 0
+             fault at 0x00000000
+```
+
+**Zero writes reach `0x24F00000` in either case.** For 2049 the run dies on a call
+through a NULL pointer before the extra row is blitted, which is `jpeg_parse`
+returning non-1 and `image_decode` falling into its renderer path with the stubbed
+callback table. So the simple height lie does not walk into the arena.
+
+That is a useful negative rather than a failure: the mechanism is not "claim one more
+row". The block's job is to change what the entropy decoder writes, which lines up
+with the very first finding in this file -- 384 positions swept, allocation sequence
+unchanged, because the lever is the bytes written and not the buffers asked for.
+
+## The uncertainty that is now blocking
+
+The join also exposed that the real-heap run and the bump run disagree about the
+final arena state:
+
+```
+2048 run leaves the base block at 0x1FFFB0
+the earlier full allocation trace left it at 0x1F2310
+```
+
+Both runs make the same eight requests. The difference is in `free` and the
+coalescing, which is exactly the part of `tools/heap_model.py` marked **"standard
+order, not decoded"** because `0x23E07240` does not reduce to one defensible meaning
+from the bytes.
+
+So the allocator's split path is proven and its merge path is not, and the merge path
+is what decides the arena state the overflow would land in. Settling it needs the
+tail of `free` (`0x23E07240`..`0x23E0726C`) traced with real pointers rather than
+read from static bytes.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
