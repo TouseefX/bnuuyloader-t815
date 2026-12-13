@@ -120,6 +120,44 @@ this harness does not do.
 recorded because the opposite conclusion would have been easy and wrong to draw:
 a fault on a lying header looks like the vulnerability working.
 
+## The context layout is now validated empirically
+
+The decoder was run to the scanline stage with a stub driver installed at the
+dispatcher's vtable (`0x23ECD034`). The parse completed and wrote the context
+exactly as derived from the disassembly:
+
+```
+ctx+0x00 = 0x00000600   (1536, width)
+ctx+0x04 = 0x00000800   (2048, height)
+ctx+0x08 = 0x00000001
+ctx+0x0c = 0x00000018
+ctx+0x10 = 0x00001200   (4608 = 1536 * 3, the RGB stride)
+ctx+0x14 = 0x00000003   (3 components)
+ctx+0x18 = 0x00000002
+ctx+0x28 = 0x24300000   (output base -- the proven payload address)
+```
+
+So the context layout in `FUNCTABLE.md` is confirmed by execution, not only by
+reading. `0x23E14850` really is where the output base is stored.
+
+## Where the calibration actually stops
+
+Past the parse, the decode enters the scanline stage and faults:
+
+```
+pc=0x23E2DED4   ldrb r0,[r4,#0x11]   with r4 ~ 0
+```
+
+`r4` is built from `[r8,#0x8c]` plus `[r8, r5, lsl #2]`, an index into a table
+of pointers the engine expects to have been populated. It is identical with and
+without the driver stub, so this is **not** a stubbed-callback problem — it is
+the entropy/IDCT stage expecting allocation structures that a monotonic bump
+allocator does not provide.
+
+Reproducing that faithfully means modelling the engine's own buffer management,
+which is the "days of work, not one more turn" item. It is not blocked by
+anything unknown; it is simply not done.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
