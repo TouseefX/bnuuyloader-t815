@@ -306,6 +306,60 @@ Closing that gap means running the decoder the way S-Boot does -- all scans, wit
 the restart markers and the arithmetic state the multi-scan path expects -- and only
 then does a measured margin mean anything.
 
+## The full decode: image_decode runs end to end and matches an independent decoder
+
+Running `image_decode 0x23E14920` (not a lone `jpeg_parse`) with its real argument
+setup -- `r0`=dest, `r1`=w, `r2`=h, `r3`, arg5=file length, arg6=file buffer:
+
+```
+logo / lpm / download / warning
+  RETURNED, 0 faults, 9,437,184 writes = 3,145,728 pixels x 3
+  high-water 0x24C00000 = exactly the end of the last row
+```
+
+Pixels compared against Pillow's independent decode of the same file, sampled on a
+17-pixel grid (11,011 samples):
+
+```
+differing by more than 8 in any channel: 0   (0.00%)
+largest channel difference:              7
+```
+
+So the emulator now reproduces S-Boot's decode correctly enough to be an oracle.
+This also retires the "harness decodes a third" limitation recorded above: it was
+the entry point, not the decoder.
+
+### A third harness bug, for the record
+
+`0x24100000 + 0x900000` overlaps `0x24300000..0x24A00000`, so the decode-buffer
+`mem_map` failed and was swallowed by a `try/except`. The buffer was half-mapped and
+the "fault at 0x24A00000" was that boundary. Three of the three wrong conclusions in
+this file have now come from the harness rather than the binary. The mapping is
+contiguous and non-overlapping: sboot `0x23DE2000+0x1D2000`, bss `0x24000000+0x100000`,
+persist `0x24100000+0x200000`, decode `0x24300000+0xC00000`, heap `0x24F00000+0x200000`.
+
+## Height inflation, answered: it does crash the decoder
+
+With the full path, a SOF height lie changes the outcome:
+
+```
+claims 2048   RETURNED, 0 faults
+claims 2049   stopped,  1 fault      (one row too many)
+claims 2060   stopped,  1 fault
+claims 2100   stopped,  1 fault
+```
+
+One row past the claim is enough to break it, and the fault is inside `free`
+(`0x23E07230`, `ldrb r2,[r3,#4]` with `r3` from `[r0-8]`) -- the decoder walks off
+the end of its structures during cleanup, which is the classic heap-corruption
+signature.
+
+This is a real finding and it is **not** yet the exploit. A `stopped` here means the
+emulator aborted on an unmapped access; on real hardware the same access reads
+whatever is at that address, which is the difference between a controlled write and a
+crash. Turning it into a calibration needs the heap modelled as S-Boot's allocator
+lays it out, not as a monotonic stub.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
