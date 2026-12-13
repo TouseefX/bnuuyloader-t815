@@ -13,8 +13,10 @@ empty. Nothing here is a formality — each item is a real blocker.
 - **`boot` and the hand-off sequence** — `0x23E069C4`, with the exact register
   state it hands to the kernel.
 - **`find_part_by_name`**, `printf`, `clear_framebuffer`.
-- **The JPEG decode path** — `decode_and_draw` → `jpeg_wrapper` →
-  `jpeg_decoder` at `0x23E142A4`, identified by its Huffman table structure.
+- **The whole exploit path** — `do_download` → `load_logo` → `scr_draw_image` →
+  `load_file` → `image_decode` (`0x23E14920`) → `jpeg_parse` (`0x23E146DC`),
+  every link read out of the code. (An earlier, wrong identification of these is
+  retracted in `RETRACTION.md`.)
 
 ## Open
 
@@ -32,16 +34,14 @@ been done.
 **Cost:** moderate. This is the next thing to do — it is tractable without
 hardware.
 
-### 2. Three function addresses
+### 2. `put_pixel` and the framebuffer stride
 
-`load_file`, `load_logo`, `put_pixel` remain unidentified. `clear_framebuffer`
-(`0x23E13E98`) was found instead of `put_pixel` and is a different routine.
+`clear_framebuffer` (`0x23E13E98`) and `fill_rect` (`0x23E14254`) are found;
+the single-pixel writer and the stride constant are not. Lower priority — the
+payload does not need them to reach EL3.
 
-**What it needs:** the eMMC read path (`0x23E17xxx`, `0x23E0A650`) is a large
-cluster of related functions that the earlier ranking collapsed together. It
-needs the same treatment the allocator got: read the code, don't rank.
-
-**Cost:** moderate.
+**Cost:** small. Both are readable from `clear_framebuffer`'s geometry block at
+`0x23E7511C` (width `0x800`, height `0x600`, base `0x67000000`).
 
 ### 3. The calibrated JPEG block
 

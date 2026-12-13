@@ -39,13 +39,16 @@ EXPECTED_LOGO_SIZE = (1536, 2048)
 # Prerequisites that have no implementation. Each is a real blocker, not a TODO.
 UNRESOLVED = [
     ("payload base address",
-     "The payload's load address in the JPEG decode region is not established "
-     "for T815. The T810 value (0x24100000) is a different bootloader's."),
-    ("function table",
-     "load_file, load_logo and put_pixel are not identified. See FUNCTABLE.md."),
+     "The address image_decode (0x23E14920) is told to write into is not "
+     "established. The PARAM reader context is known (0x240D14B0) but the "
+     "output pointer is reached through a table, not an ldr-pc."),
     ("JPEG calibration",
-     "The 8x8 block that makes the decoder's heap split land correctly must be "
-     "solved against T815's jpeg_decoder at 0x23E142A4."),
+     "The 8x8 block must be solved against jpeg_parse (0x23E146DC) and the "
+     "blit dispatch in image_decode (0x23E14920), which is now identified "
+     "-- but the base address above must come first."),
+    ("payload compilation",
+     "Cannot start until both above are resolved. The payload calls printf, "
+     "malloc_core and free, all of which are now proven addresses."),
 ]
 
 
