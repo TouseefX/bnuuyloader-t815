@@ -60,7 +60,12 @@ REGIONS = (
     (0x10000000, 0x2000000),     # SRAM / peripherals
     (0x13400000, 0xC00000),      # DECON
     (0x14C00000, 0x200000),      # UART
-    (0x67000000, 0x1000000),     # framebuffer
+    # The framebuffer, with room on both sides. The pixel writer at 0x23E13E1C
+    # indexes fb + (width*(height-1-y) + x)*4 using the DECLARED width, so an image
+    # wider than the panel writes below the base as well as above it: a 2048-wide
+    # row put its first pixel at 0x66FFF800. Upstream says the real write is not
+    # clipped, so the harness must cover where it actually lands.
+    (0x66000000, 0x3000000),     # framebuffer +/- 24 MiB
 )
 
 
