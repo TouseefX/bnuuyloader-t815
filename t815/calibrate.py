@@ -273,6 +273,9 @@ def main() -> None:
 
     if ok and expect is not None:
         print("\nCALIBRATED -- all three checks met")
+        print("NOTE: this says the image is well-formed and its overflow lands where")
+        print("      it should. It says nothing about hand-back, which cannot be")
+        print("      exercised here. Not a clearance to flash.")
         raise SystemExit(0)
     if ok:
         print("\nSAFE BUT UNCALIBRATED -- pass --expect-block to close the third check")
