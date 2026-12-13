@@ -24,15 +24,20 @@ docs. `safety_check.py` passes 9/9.
 
 ## Not finished, and not close
 
+**The emulator now runs the decoder.** With a correct bump allocator the parse
+returns on all four stock images with zero faults, and stock writes stay ~6 MiB
+inside the buffer. Two earlier diagnoses in `TRACES.md` were retracted: both came
+from the harness, not the binary.
+
 **The 8×8 calibration.** This is the one thing between "the analysis is correct" and
 "there is a flashable image". What is known:
 
 - The block's job is on the bytes the decoder writes, not the buffers it asks for
   (384 positions swept; the allocation sequence never moved).
-- The decoder stops at `0x23E2DED4` in the luma DC path because the Huffman table
-  struct it is handed (`0x24F04F38`) is all zeros.
-- The struct's layout inside the engine is not mapped, and the emulator's heap is a
-  monotonic stand-in rather than the real allocator.
+- Inflating the claimed height does **not** overflow: 2048, 2049 and 2100 rows all
+  produce byte-identical writes. The decoder respects the data it has.
+- So the overflow must come from the entropy content, and this harness does not yet
+  report which symbols produce which bytes.
 
 To finish it needs the engine's internal structures modelled — mapping how the
 component struct, the arithmetic decoder state and the per-length offset tables fit

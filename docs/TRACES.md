@@ -208,6 +208,65 @@ with a correct table would answer the first; a T815 dump would answer the second
 second reading — a table is normally its own allocation. But "weakly favours" is
 not evidence, and this document does not treat it as such.
 
+## The decoder now runs end to end -- and the earlier diagnosis was my bug
+
+The fault at `0x23E2DED4` was **not** a missing table and **not** the allocator.
+It was the debugging script's bump allocator advancing by a fixed `0x1000` per
+request instead of by the requested size:
+
+```
+[4] 0x24F04000 + 0x3010 -> ends 0x24F07010
+[5] 0x24F05000 + 0x3010 -> ends 0x24F08010   OVERLAPS [4]
+[6] 0x24F06000 + 0x3010 -> ends 0x24F09010   OVERLAPS both
+```
+
+Three live buffers sharing almost all their bytes, with the Huffman table inside
+the overlap. With a correct bump (`0x10 + aligned`, which is what
+`tools/alloc_trace.py` always did), the parse **returns with zero faults**:
+
+```
+logo      1536x2048 stride 0x1200 base 0x24300000   0 faults
+lpm       1536x2048                                 0 faults
+download  1536x2048                                 0 faults
+warning   1536x2048                                 0 faults
+```
+
+Two wrong conclusions have now been retracted from this file. Both came from
+trusting a harness I had not checked.
+
+## The geometry, measured
+
+```
+decode buffer  0x24300000 .. 0x24F00000   = 0xC00000 (12 MiB)
+stride         0x1200 (1536 pixels x 3)
+0xC00000 / 0x1200 = 2048 rows exactly -- the stock height
+```
+
+Rows are written at `base + 0x1200*r` with no bounds check against the buffer.
+Stock images write to `0x245F4000` at most: a margin of about 6 MiB.
+
+## Height inflation does not overflow -- measured, not assumed
+
+A JPEG whose SOF was rewritten to claim 1536x2049 and 1536x2100 was fed to the
+real decoder. All three produced **byte-identical** results:
+
+```
+claims 2048   decode writes 3096576   highest 0x245F4000
+claims 2049   decode writes 3096576   highest 0x245F4000
+claims 2100   decode writes 3096576   highest 0x245F4000
+```
+
+The decoder stops at the data it actually has and ignores the inflated claim. So
+the overflow is **not** a dimension lie, and the simplest theory is the wrong one.
+
+## What that leaves
+
+The overflow has to come from the entropy content itself -- what the decoder
+*writes* for a given coefficient stream -- which is what the block search was
+always about. This harness now runs the decoder correctly; it does not yet report
+*which symbols* produce which bytes, and the observed high-water mark (672 rows
+worth) suggests `jpeg_parse` does not run the full multi-scan decode on its own.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are

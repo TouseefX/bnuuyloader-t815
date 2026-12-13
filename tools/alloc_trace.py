@@ -181,6 +181,9 @@ class Harness:
         # monotonically. We are not reproducing the free list -- only what the
         # decoder asks for, in what order, at what sizes.
         chunk = HEAP_BASE + self.heap_used
+        # The bump must advance by what was asked for, not by a fixed page:
+        # a fixed page lets consecutive buffers overlap, and an overlap looks
+        # exactly like an uninitialised structure downstream.
         self.heap_used += 0x10 + aligned
         if self.heap_used > HEAP_SIZE:
             raise RuntimeError("heap exhausted: the trace is not representative")
