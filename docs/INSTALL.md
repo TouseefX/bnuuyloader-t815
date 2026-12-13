@@ -76,8 +76,10 @@ bootloader — a wrong offset, a wrong sentinel, or a wrong block. Only the stoc
 PARAM gets you out.
 
 > **This port has no rescue.** Upstream's rescue lives in `BOOT`/`RECOVERY` and
-> restores a working loader by itself, so a failed attempt costs a restart. Until
-> an equivalent exists for T815, you get one attempt.
+> restores a working loader by itself. It cannot be ported yet: its extent
+> (`0x700000`) is not computable from the T815 image, and the rescue would not
+> cover a *hanging* loader anyway. See `docs/RESCUE-T815.md` — including a
+> correction to earlier advice that said it would.
 
 ### 4. If it hangs
 

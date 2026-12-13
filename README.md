@@ -76,6 +76,13 @@ reachability before anything is written.
 marked verified**, so a half-solved calibration cannot produce a flashable file
 by accident.
 
+## The rescue
+
+`docs/RESCUE-T815.md` records what transfers from upstream's BOOT-side rescue and
+what does not. Short version: the extent constant does not, and the rescue does not
+protect against a loader that hangs. `t815/rescue.py` checks extents and refuses the
+ones this dump cannot support.
+
 ## What still has to happen
 
 See [`docs/NEXT.md`](docs/NEXT.md). In one line: the S-Boot **function table**
