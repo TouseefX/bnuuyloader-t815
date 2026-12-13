@@ -4,12 +4,16 @@ Port of [CVE-2026-21155](https://github.com/meowybnuuy/bnuuyloader) (boot-logo
 heap overflow → EL3) to the **Samsung SM-T815**, bootloader
 `T815N0KOS2CTJ3`.
 
-> ## Status: constants derived and self-checking. Not bootable. Nothing to flash.
+> ## Status: layout proven, function table 2/11. Not bootable. Nothing to flash.
 >
-> This repository does **not** contain a working exploit yet. It contains the
-> verified scaffolding and an honest gap list. Read
-> [`docs/FINDINGS.md`](docs/FINDINGS.md) before anything else — section 2
-> explains why the sibling ports' function addresses cannot be reused.
+> This repository does **not** contain a working exploit. It contains verified
+> scaffolding, a partial function table derived from structural evidence, and an
+> honest gap list.
+>
+> - [`docs/FINDINGS.md`](docs/FINDINGS.md) — the S-Boot constants, proven
+> - [`docs/FUNCTABLE.md`](docs/FUNCTABLE.md) — which functions are established
+>   and which are not, and why the rest are not guessed
+> - [`docs/NEXT.md`](docs/NEXT.md) — the remaining work
 
 ## Target
 
@@ -52,6 +56,14 @@ python3 t815/verify_sboot.py /path/to/sboot.bin
 It re-derives the runtime base from the bytes, checks `_start`, reads the stack
 literal, re-scans the allocator split, and asserts the `+0xC000` shift law. It
 exits non-zero on any inconsistency.
+
+### Tools
+
+```sh
+python3 t815/verify_sboot.py path/to/sboot.bin  # prove the constants
+python3 tools/functable.py path/to/sboot.bin     # derive the function table
+python3 tools/anchors.py   path/to/sboot.bin     # string-reference anchors
+```
 
 There is **no build script yet, deliberately**. A builder that emits a
 `param.bin` before the function table and JPEG calibration are solved would

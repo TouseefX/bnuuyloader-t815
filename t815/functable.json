@@ -1,0 +1,44 @@
+{
+  "_comment": "Derived from T815N0KOS2CTJ3 sboot.bin. See docs/FUNCTABLE.md for the evidence behind each line. 'proven' means established by direct structural evidence; 'open' means NOT established and must not be used.",
+  "_target": {
+    "bootloader": "T815N0KOS2CTJ3",
+    "sboot_sha256": "97cd00e2a4e01e06263f8e40baae8de80133e37628620c39508bb78308d36162",
+    "runtime_base": "0x23DE2000"
+  },
+  "proven": {
+    "printf": {
+      "address": "0x23E05848",
+      "evidence": "261 distinct caller functions, spread 0x529B4 across the whole image. 978 of 1151 call sites (84%) load r0 from a string-region pointer, sample formats: '%s 0x%08x ...@0x%08x, ...', '%s: passed.(%d)\\n', 'Kernel Image\\n'. No other address has comparable caller count.",
+      "confidence": "high"
+    },
+    "malloc": {
+      "address": "0x23E07200",
+      "evidence": "13 distinct callers with spread 0x15BE0. Consistent with a libc-style allocator called from the eMMC layer, the UI/JPEG layer and the partition code.",
+      "confidence": "medium-high",
+      "caveat": "malloc_large and free sit within 0x24 bytes of this in T810 and have not been separated for T815."
+    }
+  },
+  "open": {
+    "_note": "NOT established. Do not substitute the T810 numbers - their shifts scatter from -0x1CC to +0xC4 because this is a different compile.",
+    "malloc_large": null,
+    "free": null,
+    "boot": null,
+    "load_file": null,
+    "find_part_by_name": null,
+    "load_logo": null,
+    "jpeg_wrapper": null,
+    "decode_and_draw": null,
+    "put_pixel": null
+  },
+  "global_ranking": {
+    "_note": "Top call-targets by distinct caller count. Useful as a map of S-Boot's internal helpers.",
+    "0x23E05848": { "callers": 261, "identity": "printf", "status": "proven" },
+    "0x23E042C8": { "callers": 73, "identity": null, "status": "open" },
+    "0x23E04340": { "callers": 71, "identity": null, "status": "open" },
+    "0x23E12D80": { "callers": 59, "identity": null, "status": "open" },
+    "0x23E03D20": { "callers": 43, "identity": null, "status": "open" },
+    "0x23E06D9C": { "callers": 40, "identity": null, "status": "open" },
+    "0x23E130F4": { "callers": 34, "identity": null, "status": "open" },
+    "0x23E07200": { "callers": 13, "identity": "malloc", "status": "proven" }
+  }
+}
