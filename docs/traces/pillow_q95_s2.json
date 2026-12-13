@@ -1,0 +1,65 @@
+{
+  "target": "T815N0KOS2CTJ3",
+  "mode": "decode",
+  "status": "returned r0=619710912",
+  "returned_value": 619710912,
+  "unmapped": [],
+  "probed_pages": 0,
+  "allocations": [
+    {
+      "caller": 602110876,
+      "requested": 84,
+      "aligned": 96,
+      "chunk": 0
+    },
+    {
+      "caller": 602107596,
+      "requested": 1792,
+      "aligned": 1792,
+      "chunk": 112
+    },
+    {
+      "caller": 602107596,
+      "requested": 16272,
+      "aligned": 16272,
+      "chunk": 1920
+    },
+    {
+      "caller": 602109664,
+      "requested": 3088,
+      "aligned": 3088,
+      "chunk": 18208
+    },
+    {
+      "caller": 602109664,
+      "requested": 3088,
+      "aligned": 3088,
+      "chunk": 21312
+    },
+    {
+      "caller": 602109664,
+      "requested": 1296,
+      "aligned": 1296,
+      "chunk": 24416
+    },
+    {
+      "caller": 602109664,
+      "requested": 30736,
+      "aligned": 30736,
+      "chunk": 25728
+    },
+    {
+      "caller": 602109664,
+      "requested": 7696,
+      "aligned": 7696,
+      "chunk": 56480
+    },
+    {
+      "caller": 602109664,
+      "requested": 7696,
+      "aligned": 7696,
+      "chunk": 64192
+    }
+  ],
+  "heap_bytes_used": 71904
+}

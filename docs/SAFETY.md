@@ -101,14 +101,19 @@ and the layout must come from the same source. `docs/NEXT.md` item 1.
 | `warning.jpg` | 1536×2048 | 1 | 1 | no | same |
 | `lpm.jpg` | 1536×2048 | 2 | 4 | **yes** | `E0 DB DB C0 C4×4 DA` |
 
-Upstream's `build_jpeg()` composites with Pillow, which emits a JFIF APP0 and two
-quantisation tables. Samsung's boot logos carry neither. Since the calibration
-depends on the decoder's table-parse sequence, a Pillow-built logo is **not**
-guaranteed to behave like the stock one it replaces.
+Upstream's `build_jpeg()` composites with Pillow. **Measured since**, with the
+Unicorn harness (`docs/TRACES.md`):
 
-This is recorded as a note, not an assertion: it needs the Unicorn model to
-settle. But it is exactly the kind of mismatch that produces a hang instead of a
-refusal, so it must be checked first.
+| encoding | decoder allocations |
+|---|---|
+| stock Samsung `logo.jpg` | **7** |
+| Pillow `quality=100, subsampling=0` | **7** — matches |
+| Pillow `quality=95, subsampling=2` | **9** — does not match |
+
+So the real rule is not "Pillow is bad", it is **the table count decides the
+allocation sequence**, and it must be verified by trace rather than assumed.
+Pillow at `quality=100, subsampling=0` is a usable encoding; Pillow's default
+quality is not.
 
 ---
 
