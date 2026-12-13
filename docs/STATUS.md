@@ -79,6 +79,17 @@ In order, and none of them can be skipped:
 3. **A full PARAM dump and a known extent**, so the rescue can identify a good loader.
 4. **A PC, a cable, and download mode tested before it is needed.**
 
+## Read this before anything else
+
+[`docs/VERDICT.md`](docs/VERDICT.md) answers four questions from runs: is the harness
+faithful, would hand-back work, would the rescue work, and is the probe a good idea.
+
+Its conclusion, and the reason it outweighs everything else in this file: **HEIMDALL
+reads a PIT from PARAM before it can flash anything.** A rebuilt PARAM that the tool
+cannot read a PIT from removes the ability to write the stock PARAM back. The worst
+case is therefore not "the loader hangs" but "the loader hangs and the tool that would
+fix it needs the partition the loader broke."
+
 ## The honest position
 
 The analysis is done and it holds up — the base, the layout, the call chain, the 22
