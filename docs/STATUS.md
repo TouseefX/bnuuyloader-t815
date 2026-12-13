@@ -24,20 +24,24 @@ docs. `safety_check.py` passes 9/9.
 
 ## Not finished, and not close
 
-**The emulator now runs the decoder.** With a correct bump allocator the parse
-returns on all four stock images with zero faults, and stock writes stay ~6 MiB
-inside the buffer. Two earlier diagnoses in `TRACES.md` were retracted: both came
-from the harness, not the binary.
+**The emulator now runs the full decoder.** `image_decode 0x23E14920` returns with
+zero faults on all four stock images, writes all 3,145,728 pixels, and its output
+matches Pillow's independent decode (0 of 11,011 sampled pixels differ by more than
+8). It is an oracle, not a probe. Three earlier diagnoses in `TRACES.md` were
+retracted -- all three came from the harness, not the binary.
 
 **The 8×8 calibration.** This is the one thing between "the analysis is correct" and
 "there is a flashable image". What is known:
 
 - The block's job is on the bytes the decoder writes, not the buffers it asks for
   (384 positions swept; the allocation sequence never moved).
-- Inflating the claimed height does **not** overflow: 2048, 2049 and 2100 rows all
-  produce byte-identical writes. The decoder respects the data it has.
-- So the overflow must come from the entropy content, and this harness does not yet
-  report which symbols produce which bytes.
+- A claimed height one row past the real one **does** break it: 2048 returns, while
+  2049 / 2060 / 2100 all fault inside `free` (`0x23E07230`), walking off the end of
+  its own structures. That is a real finding and is **not** yet the exploit: the
+  emulator aborts on an unmapped access where hardware would read it.
+- Turning it into a calibration needs S-Boot's real heap model -- its chunk layout
+  and free lists -- not the monotonic stub, so that a walk-off lands where the
+  attacker put something instead of on nothing.
 
 To finish it needs the engine's internal structures modelled — mapping how the
 component struct, the arithmetic decoder state and the per-length offset tables fit
