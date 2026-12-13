@@ -456,6 +456,56 @@ is what decides the arena state the overflow would land in. Settling it needs th
 tail of `free` (`0x23E07240`..`0x23E0726C`) traced with real pointers rather than
 read from static bytes.
 
+## The allocator has TWO arenas, and that explains every address disagreement
+
+`malloc_core 0x23E070A8` reads a flag byte and picks a sentinel:
+
+```
+0x23E0712C  ldrb r1,[r2,#0x824]   r2 = 0x240CC848, so the flag is 0x240CD06C
+0x23E0713C  movne r1,r3           r3 = 0x23ECD058  -> small arena
+0x23E07140  moveq r1,r2           r2 = 0x23ECD048  -> large arena
+```
+
+Run directly, the same eight requests give wildly different addresses:
+
+```
+flag = 1 | 0x250FFFD0 0x250FFF60 0x250FF850 0x250FB8B0   large arena, base 0x24F00000
+flag = 0 | 0x240CD03C 0x240CCFCC 0x240CC8BC 0x240C891C   small arena, base 0x240CC848
+```
+
+`image_decode` calls `0x23E070A8` directly and never sets the flag, so the arena is
+chosen by boot code long before the logo is drawn. BSS-zero picks the small one.
+
+This resolves the inconsistency recorded earlier ("0x1FFFB0 vs 0x1F2310"): the
+Python model was reproducing the **large** arena, and it agrees with the real code
+exactly (`0x250FFFD0` on the first request). The emulator had been running the
+**small** one.
+
+## The allocator is now the real code, not a model
+
+`malloc_core` and `free` contain no `blx`, so Unicorn executes them. No stub, no
+reimplementation. `tools/full_decode.py` runs `image_decode` against them.
+
+Validation against Pillow, using the **exact bytes from PARAM**:
+
+```
+logo-from-param.jpg   RETURNED, 0 faults
+  sampled 64,460 pixels: 0 differ by more than 8, max channel difference 7
+```
+
+So analysis, emulator and allocator are all now the real thing rather than an
+approximation of it.
+
+### A false alarm worth recording
+
+The first real-allocator run reported "14,737,401 writes into the arena, 16 hitting
+the block header", which reads like catastrophe. It is not: those are writes
+*inside* allocated blocks -- the video buffers live in the arena, at
+`0x250F2340..0x250FFC78` -- and the header hits are `malloc_core` writing its own
+headers. Counting writes by address range without asking who makes them is how a
+false alarm gets born, and it is the fourth time in this file that a measurement
+device rather than the binary was at fault.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
