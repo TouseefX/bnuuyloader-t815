@@ -360,6 +360,55 @@ whatever is at that address, which is the difference between a controlled write 
 crash. Turning it into a calibration needs the heap modelled as S-Boot's allocator
 lays it out, not as a monotonic stub.
 
+## S-Boot's allocator, decoded -- and it carves from the tail
+
+`tools/heap_model.py` reimplements `malloc_core 0x23E070A8` and `free 0x23E07224`
+from the disassembly. `tools/test_heap.py` holds six invariants, all passing,
+including the one that cost three false conclusions: **no two blocks may overlap.**
+
+The arena, built on the first call:
+
+```
+head 0x23ECD048 : size 0, free 0, next/prev -> 0x24F00000
+blk  0x24F00000 : size 0x1FFFF0, free 1, next/prev -> head
+```
+
+`r4 = 0x1FFFF0` is `movw #0xfff0 / movt #0x1f`: 2 MiB - 0x10.
+
+Header, 0x10 bytes, payload at +0x10: `+0 size`, `+4 free` (byte), `+8 next`,
+`+0xC prev`.
+
+### The counter-intuitive part
+
+It does **not** allocate upward from the arena base. It splits off the **tail**:
+
+```
+malloc(0x2c)   -> 0x250FFFD0   (split at 0x250FFFC0, the free block keeps 0x1FFFB0)
+malloc(0x54)   -> 0x250FFF60   (split at 0x250FFF50)
+malloc(0x700)  -> 0x250FF850
+malloc(0x3f90) -> 0x250FB8B0
+...
+```
+
+So the first allocation is at `0x250FFFD0` -- **not** `0x24F00010`. The arena
+bottoms out near `0x25100000`. This is exactly the kind of thing intuition gets
+backwards, and it is why the bump allocator's addresses were wrong.
+
+When the remainder after a split would be `<= 0x1f`, the block is not split and the
+whole block is handed back (`0x23E0719C`).
+
+### What is decoded and what is not
+
+| piece | status |
+|---|---|
+| arena layout and size | decoded, from `movw/movt` |
+| header layout | decoded, from `malloc_core` and `free` |
+| best-fit scan, first fit then strictly smaller | decoded |
+| split, tail becomes the returned block | decoded |
+| no-split threshold 0x1f | decoded |
+| forward coalesce on free | decoded |
+| **backward coalesce order** | **standard order, not decoded** -- `0x23E07240` reads `[r0,#-0x10]` after `subeq r0,r0,#0x10` and does not reduce to one defensible meaning. Marked as such in the module; it affects where a freed block merges, not whether an overflow is caught. |
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
