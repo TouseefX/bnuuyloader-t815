@@ -81,27 +81,50 @@ But it still writes PARAM, and PARAM is exactly what a recovery tool may need.
 
 ---
 
-## The risk that outweighs everything else
+## The PIT alarm, retracted
 
-**HEIMDALL reads a PIT from the device before it can flash anything.** On Samsung
-devices that PIT comes out of PARAM. Our rebuilt image replaces PARAM's first
-1,216,512 bytes with a tar the device never had.
+An earlier version of this document said HEIMDALL reads its PIT out of PARAM, so
+overwriting PARAM could remove the ability to write the stock PARAM back. **That was
+wrong, and it is measured wrong, not argued away:**
 
-If HEIMDALL cannot read a PIT from it, then **HEIMDALL can no longer write to the
-device at all** — including writing the stock PARAM back. And an Odin app on an
-Android TV box, reaching the tablet over USB in download mode, is exposed to the same
-problem.
+```
+PARAM, 1,157,120 bytes:
+  PIT magic 1234abcd:        0 occurrences
+  'PIT' / 'pit' / 'SUM' / 'GPT' strings:  0
+  the 9,728 bytes after the tar:          0 nonzero bytes
+```
 
-So the worst case is not "the loader hangs". It is:
+PARAM holds a tar of pictures and nothing else. S-Boot serves the PIT itself --
+`process_rqt_pit`, `pit_check_integrity`, `pit_check_signature`, `pit_write` are all
+in `sboot.bin` -- and the partition table it serves comes from its own code and
+storage, not from the bytes this port rewrites.
 
-> the loader hangs **and** the recovery tool that would fix it needs the partition the
-> loader broke.
+So overwriting the first 1.2 MB of PARAM cannot break PIT serving. The dominant risk
+I raised does not exist, and `docs/STATUS.md` has been corrected.
 
-That is a chain I cannot break from here. Any of these would:
-- a recovery path that does not depend on PARAM (a host tool speaking the download
-  protocol directly, not via a PIT)
-- a proven way to restore download mode
-- the stock PARAM already written to somewhere the tablet can read without a host
+## The risk that does exist: the built trap is invalid
+
+Measured on the artifact in `dist/`:
+
+```
+stock 1536x2048            0x24F00000: size 0x1FFFB0 free 1 next 0x23ECD048  VALID
+assembled 2048x2049 + trap 0x24F00000: size 0x42434EE2 free 0x42424242
+                                        next 0x42424242                  INVALID
+```
+
+The trap writes garbage over the arena's first block. `malloc_core` would follow
+`next = 0x42424242` into unmapped memory and hang -- which is exactly the failure this
+port has spent its whole life trying to avoid.
+
+The cause is measurable, not mysterious: a uniform colour gives a uniform byte value,
+so `size`, `free` and `next` all become the same repeated byte. A valid header needs
+`size <= 0x1FFFF0` and `next` to be a pointer, and no single repeated byte satisfies
+both.
+
+**So `dist/param.bin` is not merely unverified. It is currently wrong**, and would be
+more dangerous than a stock PARAM. `assemble.py` should refuse it; it does not yet
+check that the trap block it produces is a usable block header, and that check is the
+next thing to add.
 
 ## What I would do, in order
 
