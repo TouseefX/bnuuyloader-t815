@@ -20,19 +20,28 @@ empty. Nothing here is a formality — each item is a real blocker.
 
 ## Open
 
-### 1. The payload base address
+### 1. ~~The payload base address~~ — CLOSED
 
-The exploit's payload is built at a fixed address inside the JPEG decode buffer
-(`0x24300000`–`0x24F00000`, 12 MiB). The T810 uses `0x24100000` — but that is
-*below* the T815's decode buffer, and is a different bootloader's choice.
+**`0x24300000`, proven.** `jpeg_parse` loads it at `0x23E14844`
+(`ldr r3,[pc,#0xd0]`) and stores it into the context at `0x23E14850`
+(`str r3,[r5,#0x28]`). The blit reads the same field back at `0x23E14870`
+(`ldr ip,[r5,#0x28]`) alongside the stride at `[r5,#0x10]` and indexes rows with
+`mla r3, lr, r3, ip`. So the decoded image is written at
+`0x24300000 + row*stride + col` — the start of the 12 MiB decode buffer.
 
-**What it needs:** either (a) a header field in the crafted JPEG that sets the
-output pointer, found by reading `0x23E142A4`'s argument marshalling, or (b) the
-`PARAM` logo loader's own buffer address. Both are static reads; neither has
-been done.
+That also proves the T810's `0x24100000` wrong for this device, which is what
+`verify_logo.py` had already caught by range check.
 
-**Cost:** moderate. This is the next thing to do — it is tractable without
-hardware.
+### 1b. The context layout — CLOSED
+
+`jpeg_parse` writes ten fields into the `0x2C`-byte context `image_decode`
+allocates:
+
+```
++0x00 width      +0x04 height    +0x08 file buffer   +0x0c format
++0x10 stride     +0x14 ?         +0x18 ?             +0x1c 0
++0x24 0          +0x28 output base (0x24300000)
+```
 
 ### 2. `put_pixel` and the framebuffer stride
 

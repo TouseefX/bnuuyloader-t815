@@ -43,7 +43,10 @@ import sboot_util as su  # noqa: E402
 
 # Layout, from the T815 port constants. FORGED_NODE_OFFSET is the seam the
 # forged node must sit at; see docs/FINDINGS.md.
-BASE_ADDRESS = 0x24100000          # UNCONFIRMED for T815 -- see NEXT.md item 1
+# PROVEN for T815: jpeg_parse stores it into the context's output-base field
+# at 0x23e14844/0x23e14850 ('ldr r3,[pc,#0xd0]' / 'str r3,[r5,#0x28]'), and the
+# blit reads it back at 0x23e14870 ('ldr ip,[r5,#0x28]') to index rows.
+BASE_ADDRESS = 0x24300000
 FORGED_NODE_OFFSET = 0x29380
 A32_ENTRY_OFFSET = 0x29480
 
@@ -191,9 +194,8 @@ def main() -> None:
             sentinel = check_sentinel(args.sboot)
             check_tail(data, sentinel)
             check_budget(data)
-            print("\n    NOTE: BASE_ADDRESS is a placeholder from the T810 port and is")
-            print("    provably wrong here -- see the buffer check above. It is set to")
-            print("    a value that makes the check FAIL on purpose.")
+            print("\n    BASE_ADDRESS == 0x24300000 is proven: jpeg_parse stores it")
+            print("    into the context output-base field (0x23e14844/0x23e14850).")
         else:
             print("\n[2] forged tail — skipped, no --sboot given")
             print("    without sboot.bin the sentinel cannot be scanned, and the")

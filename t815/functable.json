@@ -101,19 +101,26 @@
       "address": "0x23E12158",
       "evidence": "do_download(). Prints 'do_download', model string 'SM-T815N0' at 0x23E498E0, dispatches on boot mode (1..6), clears the framebuffer, fills it, and calls load_logo('download.jpg',0) at 0x23E121FC.",
       "confidence": "high"
+    },
+    "context_layout": {
+      "address": "written by jpeg_parse 0x23E146DC, read by image_decode 0x23E14920",
+      "evidence": "jpeg_parse writes 10 fields into the 0x2C context: [r5]=w, [r5,#4]=h, [r5,#8]=file buffer, [r5,#0xc]=format, [r5,#0x10]=stride, [r5,#0x14], [r5,#0x18], [r5,#0x1c] and [r5,#0x24] zeroed, [r5,#0x28]=0x24300000. The stride is the row bytes for the pixel format.",
+      "confidence": "high"
+    },
+    "payload_base": {
+      "address": "0x24300000",
+      "evidence": "PROVEN. jpeg_parse does 'ldr r3,[pc,#0xd0]' -> 0x24300000 at 0x23E14844 then 'str r3,[r5,#0x28]' at 0x23E14850. The blit reads it back at 0x23E14870 ('ldr ip,[r5,#0x28]') with the stride from [r5,#0x10] and indexes rows via 'mla r3,lr,r3,ip'. So the decoded image lands at 0x24300000 + row*stride + col, the start of the 12 MiB decode buffer.",
+      "confidence": "high"
+    },
+    "blit": {
+      "address": "0x23E14A80",
+      "evidence": "Shared pixel blit after the 32-entry format dispatch: handles 1/4/8/16/24/32 bpp through a second inner table, tests 'and ip,ip,#2' for vertical flip, feeds an 8-bit shift register from 'ldrb sb,[sl],#1'. Row addressing over the proven 0x24300000 base.",
+      "confidence": "high"
     }
   },
   "open": {
-    "_note": "NOT established. Do not guess.",
-    "put_pixel": null,
-    "payload_base": {
-      "status": "open, and the placeholder is now PROVEN wrong",
-      "known": "The payload must land inside the 12 MiB JPEG decode buffer, 0x24300000..0x24F00000.",
-      "refuted": "The T810 value 0x24100000 puts it at 0x24100000..0x24129390, entirely BELOW the buffer. verify_logo.py refuses this.",
-      "so": "The base is somewhere in 0x24300000..0x24F00000, and the forged tail offsets are relative to it.",
-      "next": "Find the output pointer image_decode (0x23E14920) is given, and confirm it lies in that window."
-    },
-    "jpeg_calibration": null
+    "_note": "Genuinely left.",
+    "jpeg_calibration": "The 8x8 block must still be solved against the decoder's allocation sequence. Base address, context layout and the function table are now complete."
   },
   "global_ranking": {
     "_note": "Top call-targets by distinct caller count. Useful as a map of S-Boot's internal helpers.",

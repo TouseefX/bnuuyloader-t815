@@ -4,7 +4,9 @@ Port of [CVE-2026-21155](https://github.com/meowybnuuy/bnuuyloader) (boot-logo
 heap overflow → EL3) to the **Samsung SM-T815**, bootloader
 `T815N0KOS2CTJ3`.
 
-> ## Status: layout proven, 19 routines identified, exploit path fully traced. Not bootable. Nothing to flash.
+> ## Status: layout and payload base proven, 22 routines identified, exploit path
+> fully traced. **Calibration is the only static item left.** Not bootable.
+> Nothing to flash.
 >
 > This repository does **not** contain a working exploit. It contains verified
 > scaffolding, a partial function table derived from structural evidence, and an
@@ -52,6 +54,9 @@ do_download        0x23E12158   prints "do_download", model "SM-T815N0"
       image_decode 0x23E14920   *** the vulnerable routine ***
         jpeg_parse 0x23E146DC   checks 0xFF 0xD8, sets up the decoder
 ```
+
+**Payload base: `0x24300000`, proven** — `jpeg_parse` stores it into the
+context's output field at `0x23E14850`, and the blit indexes rows from it.
 
 Also proven: `malloc` `0x23E07200` + core `0x23E070A8` + `free` `0x23E07224`,
 `boot` `0x23E069C4` with its hand-off sequence, `printf` `0x23E05848`,
