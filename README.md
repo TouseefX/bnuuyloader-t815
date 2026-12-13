@@ -66,6 +66,11 @@ See [`docs/FUNCTABLE.md`](docs/FUNCTABLE.md) for the evidence behind every line,
 and [`docs/RETRACTION.md`](docs/RETRACTION.md) for the false identification this
 work corrected.
 
+## Status
+
+[`docs/STATUS.md`](docs/STATUS.md) is the one-page truth: what is proven, what is
+not, what cannot be done from here, and what would make this safe to try.
+
 ## Installing
 
 [`docs/INSTALL.md`](docs/INSTALL.md) is the runbook. `tools/pc_preflight.sh`
