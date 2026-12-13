@@ -267,6 +267,45 @@ always about. This harness now runs the decoder correctly; it does not yet repor
 *which symbols* produce which bytes, and the observed high-water mark (672 rows
 worth) suggests `jpeg_parse` does not run the full multi-scan decode on its own.
 
+## The pixel writers, found
+
+Writes into the decode buffer group into exactly three PCs, 3 bytes apart:
+
+```
+writer pc     count      low          high
+0x23E339A0  1038783  0x24300000  0x245F8D3B   <- R
+0x23E339B4  1038783  0x24300001  0x245F8D3C   <- G
+0x23E339C8  1038783  0x24300002  0x245F8D3D   <- B
+```
+
+The loop is a three-byte RGB blit with `add r2,r2,#3` every iteration, so it
+writes the destination **contiguously**. That is stride-consistent by construction:
+1536 pixels x 3 = 4608 = the `0x1200` recorded in the context. There is no separate
+row arithmetic to get wrong.
+
+## The harness under-decodes, and that limits what it can certify
+
+| quantity | value |
+|---|---|
+| pixels written | 1,038,783 |
+| a full 1536x2048 image | 3,145,728 |
+| **shortfall** | **2,106,945 pixels (~676 of 2048 rows)** |
+| bytes needed for a full stock image | 0x900000 (9 MiB) |
+| buffer | 0xC00000 (12 MiB) |
+
+So the blit covers about a third of the image, and the earlier "writes stay 6 MiB
+inside the buffer" figure is a measurement of **one third of a decode**, not of a
+whole one.
+
+This is the important limit, and it is stated plainly because it is the reason this
+harness cannot yet certify a logo as safe: **a harness that decodes a third of the
+image will not see an overflow in the part it never reaches.** The margin it reports
+is real for the rows it does write, and it says nothing about the rest.
+
+Closing that gap means running the decoder the way S-Boot does -- all scans, with
+the restart markers and the arithmetic state the multi-scan path expects -- and only
+then does a measured margin mean anything.
+
 ## What is not established
 
 - **The monotonic allocator is not the real free-list.** Sizes and order are
