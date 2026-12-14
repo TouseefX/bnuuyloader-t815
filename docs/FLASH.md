@@ -485,3 +485,34 @@ owner's 2016 PARAM having booted under the 2020 bootloader untouched.
 
 **So: AP for our single-member tar. BL only for a full BL package that carries
 sboot.bin.**
+
+---
+
+## 13. The probe's picture must be visible, or it cannot be judged
+
+A black probe and "the bootloader ignored PARAM" look the same on screen: both are a
+dark panel. The probe has to be a picture that can only be there if S-Boot decoded it.
+
+`tools/testcard.py` draws one: three vertical bars, red / green / blue at level 120,
+1536 x 2041. Two constraints fix the design, both measured:
+
+- **It must stop at row 2041.** Rows 2041..2048 are the trap block (columns 0..7). An
+  image pasted over them destroys the forged header.
+- **The JPEG must end before 0x20000** (131,072 bytes) at quality 100 / subsampling 0.
+  Bright hard-edged bars do not fit: red/green/blue at 255 was 148,448 bytes and the
+  builder refused it. At level 120 it is about 91 KB and fits with room.
+
+To build it in CI: **Actions -> build-param -> Run workflow**, `mode: probe`,
+`picture: testcard`. That is the default now. The artifact is `param-probe`.
+
+Expected on screen, and what each result means:
+
+| what you see | meaning |
+|---|---|
+| three vertical bars, red / green / blue | the wide 2048x2049 decode worked on this device |
+| the normal Samsung boot logo | PARAM was not used (wrong slot or the flash did not take) |
+| a dark/black panel, then a boot | no decode: the loader never reached the picture |
+| nothing at all, no boot | the write did not land, or the battery gate stopped S-Boot |
+
+The probe still carries no executable code: the trap block is zeroed and the loader at
+0x20100 cannot be reached. It can only change what is drawn, not what runs.

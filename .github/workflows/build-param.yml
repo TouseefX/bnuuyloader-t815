@@ -26,6 +26,11 @@ on:
         type: choice
         options: [probe, loader]
         default: probe
+      picture:
+        description: "black = the plain probe. testcard = visible bars, so a decoded logo is obvious on screen."
+        type: choice
+        options: [black, testcard]
+        default: testcard
 
 env:
   SBOOT_SHA256: 97cd00e2a4e01e06263f8e40baae8de80133e37628620c39508bb78308d36162
@@ -82,7 +87,12 @@ jobs:
           MODE="${{ inputs.mode }}"
           MODE="${MODE:-probe}"
           echo "mode: $MODE"
-          python t815/assemble.py --stock stock/param.bin --mode "$MODE" --out dist
+          ART=""
+          if [ "${{ inputs.picture || 'testcard' }}" = "testcard" ]; then
+            python tools/testcard.py --out /tmp/testcard.jpg
+            ART="--art /tmp/testcard.jpg"
+          fi
+          python t815/assemble.py --stock stock/param.bin --mode "$MODE" $ART --out dist
           ls -l dist/
 
       - name: Decode the logo through S-Boot's own decoder
