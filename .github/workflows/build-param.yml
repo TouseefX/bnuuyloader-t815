@@ -1,14 +1,20 @@
 name: build-param
 
-# Builds the PARAM image from the stock firmware in this repo, so the result can be
-# downloaded as an artifact instead of built locally.
+# Builds the PARAM image from this tablet's own bootloader package, so the result can
+# be downloaded as an artifact instead of built locally.
 #
-# The stock PARAM is the input because the loader must be built from *that tablet's*
-# own PARAM: a PARAM image is Samsung firmware holding one device's data, and no
-# PARAM image can be distributed. `.gitignore` keeps firmware out of the tree, so CI
-# fetches it from the release asset rather than from git history.
+# Why the firmware is fetched and not committed: `.gitignore` keeps firmware out of
+# git, and that is deliberate. The image must be derived from the PARAM this tablet
+# actually ships with, so the stock image is an *input* to the build, not a constant
+# baked into the tree. Both inputs come from the release `firmware-input`, which is the
+# official BL package extracted byte-for-byte and nothing else:
 #
-# Every job ends by running the safety checks, and a failing check fails the build.
+#   sboot.bin        97cd00e2a4e01e06263f8e40baae8de80133e37628620c39508bb78308d36162
+#   param-stock.bin  08ea259846dc2c97de0d1a684e11c738f5944fa96570b39f13a8098463a53d28
+#
+# The hashes are asserted below. If either asset is replaced with something else the
+# build stops, because every constant this port derived (runtime base, the allocator
+# sentinel, the geometry) was measured against these exact bytes.
 
 on:
   push:
@@ -21,11 +27,15 @@ on:
         options: [probe, loader]
         default: probe
 
+env:
+  SBOOT_SHA256: 97cd00e2a4e01e06263f8e40baae8de80133e37628620c39508bb78308d36162
+  PARAM_SHA256: 08ea259846dc2c97de0d1a684e11c738f5944fa96570b39f13a8098463a53d28
+
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -39,62 +49,112 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Fetch the stock PARAM
+      - name: Fetch the bootloader package
         run: |
-          # The firmware is not in git. Fetch it from the release asset this repo
-          # publishes, or from a URL given in STOCK_PARAM_URL.
+          # Not in git. Fetched from the release assets, then hash-pinned.
           mkdir -p stock
-          if [ -n "${{ secrets.STOCK_PARAM_URL }}" ]; then
-            curl -fsSL "${{ secrets.STOCK_PARAM_URL }}" -o stock/param.bin
-          else
-            URL=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases" \
-                  | python -c "import json,sys;rs=json.load(sys.stdin);\
-                  print(next((a['browser_download_url'] for r in rs for a in r['assets'] \
-                  if a['name']=='param-stock.bin'),''))")
-            if [ -z "$URL" ]; then
-              echo "::error::No stock PARAM available. Upload param-stock.bin as a"
-              echo "::error::release asset, or set the STOCK_PARAM_URL secret."
-              exit 1
-            fi
-            curl -fsSL "$URL" -o stock/param.bin
-          fi
-          echo "stock PARAM: $(wc -c < stock/param.bin) bytes"
-          echo "sha256: $(sha256sum stock/param.bin | cut -d' ' -f1)"
+          fetch() {
+            local name="$1" dest="$2"
+            curl -fsSL -H "Authorization: token ${{ github.token }}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/firmware-input" \
+              | python -c "import json,sys; \
+                    print(next(a['url'] for a in json.load(sys.stdin)['assets'] if a['name']=='$name'))" \
+              | xargs -I{} curl -fsSL -H "Authorization: token ${{ github.token }}" \
+                        -H "Accept: application/octet-stream" "{}" -o "$dest"
+          }
+          fetch sboot.bin stock/sboot.bin
+          fetch param-stock.bin stock/param.bin
 
-      - name: Verify the stock image is the one this port was derived for
-        run: python t815/verify_sboot.py sboot.bin
+          echo "sboot.bin       $(wc -c < stock/sboot.bin) bytes  $(sha256sum stock/sboot.bin | cut -d' ' -f1)"
+          echo "param-stock.bin $(wc -c < stock/param.bin) bytes  $(sha256sum stock/param.bin | cut -d' ' -f1)"
+
+          test "$(sha256sum stock/sboot.bin | cut -d' ' -f1)" = "$SBOOT_SHA256" \
+            || { echo "::error::sboot.bin is not T815N0KOS2CTJ3. Every constant in this port was measured against that file."; exit 1; }
+          test "$(sha256sum stock/param.bin | cut -d' ' -f1)" = "$PARAM_SHA256" \
+            || { echo "::error::param-stock.bin is not the factory PARAM this port was derived from."; exit 1; }
+
+      - name: Verify the S-Boot constants before anything is written
+        run: python t815/verify_sboot.py stock/sboot.bin
 
       - name: Assemble
         run: |
           MODE="${{ inputs.mode }}"
           MODE="${MODE:-probe}"
-          python t815/assemble.py \
-            --stock stock/param.bin \
-            --mode "$MODE" \
-            --out dist
+          echo "mode: $MODE"
+          python t815/assemble.py --stock stock/param.bin --mode "$MODE" --out dist
           ls -l dist/
 
-      - name: Verify the logo through S-Boot's own decoder
+      - name: Decode the logo through S-Boot's own decoder
         run: |
-          # The probe must decode, must not fault, and must leave the heap head
-          # exactly as the allocator left it. calibrate.py exits 2 for "safe but
-          # uncalibrated", which is the correct state for a probe.
-          python t815/calibrate.py --image dist/logo.jpg --sp 1 || RC=$?
-          RC=${RC:-0}
-          if [ "$RC" -ne 0 ] && [ "$RC" -ne 2 ]; then
-            echo "::error::calibrate.py refused the image (exit $RC)"
-            exit 1
-          fi
-          echo "calibrate.py exit $RC (2 = safe but uncalibrated, expected for a probe)"
+          # Three checks: it decodes without faulting, nothing is written past the last
+          # row, and the heap head is what the loader was forged against.
+          #   exit 0 = all three pass (a loader build)
+          #   exit 2 = safe but uncalibrated (a probe: check 3 has nothing to match)
+          #   exit 1 = it faults or it overruns. Never acceptable.
+          set +e
+          python t815/calibrate.py --sboot stock/sboot.bin --image dist/logo.jpg --sp 1
+          rc=$?
+          set -e
+          case "$rc" in
+            0) echo "::notice::calibrated -- the heap head matches the forged block" ;;
+            2) echo "::notice::safe but uncalibrated -- expected for a probe" ;;
+            *) echo "::error::calibrate.py refused the image (exit $rc): it faults or writes past the last row"; exit 1 ;;
+          esac
 
       - name: Safety checks
         run: |
-          python t815/safety_check.py || true
-          python tools/test_heap.py
-          python t815/loader.py --check
+          # The exit codes carry meaning and are not uniform:
+          #   0 = passed
+          #   2 = passed, but the script refuses to declare the build safe
+          #       (safety_check.py does this by design: "the build gate is still closed".
+          #        Treating it as a failure would make CI break the first time it is honest,
+          #        and making it `|| true` would make it decoration. 2 means pass-and-refuse.)
+          #   1 = failed. Always fails the build.
+          run_check() {
+            local name="$1"; shift
+            set +e
+            "$@"
+            local rc=$?
+            set -e
+            case "$rc" in
+              0) echo "ok    $name (exit 0)" ;;
+              2) echo "ok    $name (exit 2 -- passed, gate still closed)" ;;
+              *) echo "::error::$name failed (exit $rc)"; exit 1 ;;
+            esac
+          }
+          run_check "safety_check.py"  python t815/safety_check.py
+          run_check "test_heap.py"     python tools/test_heap.py
+          run_check "loader.py --check" python t815/loader.py --check
 
-      - name: Manifest
-        run: cat dist/manifest.json
+          # These two exist to catch a silent regression in the numbers the whole port
+          # rests on, so run them as plain commands: any non-zero exit is a failure.
+          python t815/verify_sboot.py stock/sboot.bin
+
+      - name: The image cannot execute anything
+        run: |
+          # Independent of the checks above: read the manifest and assert the build did
+          # not silently produce a loader. Until the trap is solved, loader_reachable
+          # must be false and handback_verified must be false.
+          python - <<'PY'
+          import json, sys
+          m = json.load(open("dist/manifest.json"))
+          print(json.dumps(m, indent=2))
+          bad = []
+          if m["mode"] != "probe":
+              bad.append(f"mode is {m['mode']!r}, not 'probe'")
+          if m["loader_reachable"] is not False:
+              bad.append("loader_reachable is not false")
+          if m["handback_verified"] is not False:
+              bad.append("handback_verified is not false -- that would be a claim nobody has evidence for")
+          if m["stage2_bytes"]:
+              bad.append(f"stage 2 is {m['stage2_bytes']} bytes -- a probe carries none")
+          if bad:
+              for b in bad:
+                  print(f"::error::{b}")
+              sys.exit(1)
+          print("\nprobe confirmed: nothing can execute, hand-back is not claimed.")
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
