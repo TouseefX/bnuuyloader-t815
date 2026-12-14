@@ -1,0 +1,89 @@
+name: flash-tar
+
+# Builds the tar that Eros flashes, on GitHub, so nothing has to be transferred out of
+# a workspace. Eros (and Odin) read the partition name from the member inside a tar:
+# a member called `param.bin` goes to the PARAM partition, in the AP slot.
+#
+# Two things are produced:
+#   param.tar / param.tar.md5   the probe, built from the firmware-input stock
+#   stock.tar / stock.tar.md5   the stock restore, built from the same stock
+#
+# Run it with "Run workflow", pick what you want, then download the artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "what to build into a tar"
+        type: choice
+        options: [both, probe, stock]
+        default: both
+
+env:
+  PARAM_SHA256: 08ea259846dc2c97de0d1a684e11c738f5944fa96570b39f13a8098463a53d28
+
+jobs:
+  tar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -r requirements.txt
+
+      - name: Fetch the stock PARAM
+        run: |
+          mkdir -p stock
+          curl -fsSL -H "Authorization: token ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/firmware-input" \
+            | python -c "import json,sys; \
+                  print(next(a['url'] for a in json.load(sys.stdin)['assets'] if a['name']=='param-stock.bin'))" \
+            | xargs -I{} curl -fsSL -H "Authorization: token ${{ github.token }}" \
+                      -H "Accept: application/octet-stream" "{}" -o stock/param.bin
+          test "$(sha256sum stock/param.bin | cut -d' ' -f1)" = "$PARAM_SHA256" \
+            || { echo "::error::param-stock.bin is not the firmware-input one"; exit 1; }
+
+      - name: Stock restore tar
+        if: ${{ inputs.what != 'probe' }}
+        run: python t815/wrap_tar.py stock/param.bin --out out/stock --name param
+
+      - name: Probe tar
+        if: ${{ inputs.what != 'stock' }}
+        run: |
+          python t815/assemble.py --stock stock/param.bin --mode probe --out out/probe
+          python t815/wrap_tar.py out/probe/param.bin --out out/probe --name param
+          python - <<'PY'
+          import json, hashlib, sys
+          m = json.load(open("out/probe/manifest.json"))
+          got = hashlib.sha256(open("out/probe/param.bin","rb").read()).hexdigest()
+          print(f"probe sha256 {got}")
+          assert got == m["sha256"], "probe hash does not match its manifest"
+          assert m["mode"] == "probe" and m["loader_reachable"] is False
+          print("probe confirmed: trap disabled, loader unreachable")
+          PY
+
+      - name: Hashes to compare before flashing
+        run: |
+          shopt -s nullglob
+          for f in out/*/*; do
+            echo "$(sha256sum "$f" | cut -d' ' -f1)  $f  ($(wc -c < "$f") bytes)"
+          done
+          echo "$(md5sum out/probe/param.tar 2>/dev/null | cut -d' ' -f1)  md5 of probe tar"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flash-tars-${{ inputs.what || 'both' }}
+          path: |
+            out/stock/param.tar
+            out/stock/param.tar.md5
+            out/probe/param.tar
+            out/probe/param.tar.md5
+          if-no-files-found: error

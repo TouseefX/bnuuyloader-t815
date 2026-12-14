@@ -315,9 +315,25 @@ So there are two ways to write PARAM from Odin:
 
 **a. A tar whose member is named `param.bin`, put in AP**
 
-That is what `dist/PARAM.tar` is: one member, `param.bin`, containing the probe. Odin
-reads the member name and writes it to the partition called PARAM. `AP` is the slot
-that accepts an arbitrary tar -- nothing about it says "system".
+**Get it from GitHub: Actions -> flash-tar -> Run workflow -> artifact `flash-tars-both`.**
+That artifact has `param.tar` (the probe) and `param.tar.md5`. Nothing is built on your
+machine.
+
+Or build it yourself from any `param.bin` with `t815/wrap_tar.py`:
+
+```sh
+python t815/wrap_tar.py param.bin --out dist
+```
+
+To wrap **your own stock dump** (so you can flash it back), the same tool takes the
+8 MiB partition dump directly:
+
+```sh
+python t815/wrap_tar.py PARAM-stock.bin --out . --name STOCK
+```
+
+That writes `STOCK.tar` (one member, `param.bin`, 8,396,800 bytes) and
+`STOCK.tar.md5`. Flash it in **AP**, same as the probe.
 
 Do not use `BL` for this. `BL` is the bootloader slot and carries the signature and
 version checks that go with it.
@@ -330,9 +346,12 @@ yours lists **PARAM**, put the raw `param.bin` there directly and skip the tar.
 ### Hashes to check before you press start
 
 ```
-param.bin      3b8f88850f90b18a73ab0ace42316b3ed2219762d8a1ceac2987a2564aec7628
-PARAM.tar      (member param.bin is the file above)
-PARAM.tar.md5  md5 of the tar: dcbe075d16dc5c73c2228c615b01ac22
+param.bin (probe)   3b8f88850f90b18a73ab0ace42316b3ed2219762d8a1ceac2987a2564aec7628
+param.tar           md5 dcbe075d16dc5c73c2228c615b01ac22
+param.tar.md5       same tar with that md5 appended
+
+param.bin (stock)   08ea259846dc2c97de0d1a684e11c738f5944fa96570b39f13a8098463a53d28
+stock tar           md5 of the stock tar: 983482b550aa18046a59b49a3e690585
 ```
 
 **Important:** an image built from *your own dump* has a different hash
