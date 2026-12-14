@@ -227,6 +227,9 @@ def main() -> None:
     ap.add_argument("--stock", type=Path, required=True, help="the stock param.bin")
     ap.add_argument("--stage2", type=Path, default=None, help="optional stage 2 blob")
     ap.add_argument("--art", type=Path, default=None, help="optional picture")
+    ap.add_argument("--mode", choices=["probe", "loader"], default="probe",
+                    help="probe: trap disabled, nothing can execute (safe to write). "
+                         "loader: trap enabled -- currently refused, the trap is unsolved.")
     ap.add_argument("--out", type=Path, default=ROOT / "dist")
     args = ap.parse_args()
 
@@ -237,6 +240,14 @@ def main() -> None:
 
     stock = args.stock.read_bytes()
     stage2 = args.stage2.read_bytes() if args.stage2 else b""
+
+    if args.mode == "loader":
+        print("REFUSED: the loader mode needs a trap header that is simultaneously "
+              "a valid size, free, and a mapped next pointer. No uniform colour can "
+              "produce one (docs/VERDICT.md, swept all 256 values), and per-byte "
+              "control does not survive the DCT round trip. Build --mode probe.",
+              file=sys.stderr)
+        raise SystemExit(1)
 
     try:
         member = build_wide_jpeg(loader, args.art, stage2)
@@ -261,6 +272,8 @@ def main() -> None:
         "stage2_offset": STAGE2_OFFSET,
         "stage2_bytes": len(stage2),
         "stock_sha256": hashlib.sha256(stock).hexdigest(),
+        "mode": args.mode,
+        "loader_reachable": args.mode == "loader",
         "handback_verified": False,
         "warning": (
             "NOT VERIFIED FOR FLASHING. boot() cannot be exercised outside a booted "

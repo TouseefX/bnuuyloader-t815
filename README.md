@@ -71,6 +71,20 @@ work corrected.
 [`docs/STATUS.md`](docs/STATUS.md) is the one-page truth: what is proven, what is
 not, what cannot be done from here, and what would make this safe to try.
 
+## Building and flashing
+
+`docs/FLASH.md` is the procedure: download the image from the GitHub workflow
+(**Actions -> build-param -> Run workflow -> mode: probe**), verify its hash, back up
+PARAM, write it with heimdall or Odin, and how to get back.
+
+The workflow exists so nothing is compiled locally. It needs the stock PARAM as a
+release asset named `param-stock.bin`, because second PARAM image can be
+distributed and the loader must be built from that tablet's own.
+
+`t815/assemble.py --mode probe` is what it builds: the wide 2048x2049 decode with no
+trap, carrying a 44-byte loader that can never execute. `--mode loader` refuses,
+because the trap is unsolved and hand-back is unexecuted.
+
 ## Installing
 
 [`docs/INSTALL.md`](docs/INSTALL.md) is the runbook. `tools/pc_preflight.sh`
