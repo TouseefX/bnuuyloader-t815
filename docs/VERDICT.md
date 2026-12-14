@@ -256,3 +256,25 @@ block** against the real decoder, one byte at a time with a local model, not a
 row-only linear solve. That is tractable (5 s a decode, and the response is close to
 diagonal) but it is not done here. The loader still cannot fire, and stage 2 is still
 empty.
+
+## Replacing the artificial zero-only search restriction
+
+The `malloc_core` predicate is **not** a cap invented by the image-building script:
+S-Boot skips a block only when `size` is outside `1..0x1ffff0` or `free == 0`.
+Changing our Python cannot remove that behavior; changing the bootloader would be a
+separate binary patch and is not a safe porting step.
+
+I did remove the search tool's artificial inability to explore non-zero candidates.
+`tools/trap_search.py` now emits only offline JPEG/NPY/JSON research outputs, encodes
+the full 2048x2049 canvas, and uses S-Boot's own decoder as the oracle. Its validity
+score retains the allocator's actual size/free/next-pointer conditions. The older
+`block_forge.py` still refuses a non-zero image by default, but `--lab-only` allows
+an explicit experimental JPEG; it cannot create a PARAM or a tar. These are not
+flash candidates.
+
+Instrument check: a uniform RGB 66 block passed through the new oracle in 5.29 s and
+returned the previously measured real-S-Boot header exactly:
+`e24e43424242424242424242c0ff0f25`. A black starting block returns a zeroed head and
+is invalid. The search code is therefore using the intended decoder, but **no valid
+header or safe trap has been found**. Emulator predicate matches would still not
+establish device boot safety or hand-back.
