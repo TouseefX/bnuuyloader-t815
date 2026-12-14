@@ -268,3 +268,36 @@ Two facts bear on how bad that is, both measured:
 That combination means flashing without a host is survivable but undignified: you would
 be able to *reach* download mode and unable to *use* it until you found a host. So do the
 probe in the same session as a host you have already seen enumerate the tablet.
+
+---
+
+## 8. A flaky charging port
+
+If the port passes current but the tablet reports it is not charging, the charger
+*detection* circuit (MUIC) is not seeing VBUS even though the pins conduct. That is a
+real risk for flashing, and S-Boot states it in its own strings:
+
+| string in sboot.bin | what it gates |
+|---|---|
+| `%s: voltage(%d) is too low to boot, power off` | low battery -- it powers off instead of booting |
+| `%s: charger is not detected, power off` | no VBUS seen on the charger path |
+| `%s: charger is not on(%d), try again` | retry loop on charger state |
+| `%s: power removed and power off!` | power loss mid-session |
+| `%s: battery is ok, charger boot, waiting %dms and check again` | wait for the charger |
+
+So the failure modes are concrete:
+
+- **A low battery boots nothing.** If the tablet "thinks it's not charging", it may not
+  actually be charging, and once the cell drops under the boot threshold it will power
+  off instead of entering download mode. Charge it fully first, and check the
+  percentage in Android.
+- **Power loss mid-write corrupts PARAM.** The write is only 1.19 MiB and takes
+  seconds, but the cable being loose is the thing that interrupts it. Tape the plug,
+  do not touch it, and keep the tablet still.
+- **Download mode itself is the test.** Entering it and seeing Odin enumerate the
+  device proves the data lines still work and that S-Boot passed its own power gate.
+  Do that before flashing anything -- it costs nothing and it is the answer to both
+  open questions.
+
+If Odin never sees the device in download mode, the port cannot carry data and there
+is nothing to flash from. If it does, the probe is one short, safe write.
