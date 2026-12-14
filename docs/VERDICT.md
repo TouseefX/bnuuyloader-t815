@@ -226,3 +226,33 @@ This is a measurement about DCT rounding, not about intent: it says a per-pixel
 placement on the last row is not sufficient, not that no block of pixels can be made
 to work. A search over the full 64-pixel block with a validity objective (rather than
 an exactness objective) is the next thing to try, and is cheap to run.
+
+## Correction, and the true instrument
+
+The per-byte attempt above used **Pillow** as its decoder. S-Boot's decoder does not
+agree with Pillow on the last row: the same JPEG gave Pillow `b1ff1f0101010000...` and
+S-Boot `6a0c190308020405...`. So every Pillow-derived conclusion about the header was
+measuring the wrong thing.
+
+The real decoder costs **5.3 s** a run once the per-write Python hook is not reading the
+PC every time (the 130 s figure was that hook). Measured against it:
+
+- only block rows **2041..2048** reach the header; 2033..2040 and 2040..2047 leave it
+  zero, confirming the geometry on the real decoder and not just in Pillow;
+- a uniform colour 66 gives `e24e4342 42424242 42424242 c0ff0f25` -- the same bytes the
+  earlier uniform measurements reported, so those stand;
+- byte 3, the high byte of `size`, is **0 for free** when the pixel is near black (aim
+  0..2 gives 0, aim 4 gives 3, aim 32 gives 30). So the "software floor" is not a wall:
+  it is not that `size` cannot be small, it is that the per-channel response is roughly
+  diagonal and the last row cannot be set independently of its neighbours.
+
+Three attempts to close the last few bytes against the real decoder: a Newton solve
+without damping (err 232 -> 532, diverged), one with damping and clipped steps
+(err 785 -> 627, not converging in 5 iterations), and a direct search (no valid header).
+Each step costs 12 decodes, about 70 s.
+
+So: the honest state is that the trap needs a solver that searches the **whole 8x8
+block** against the real decoder, one byte at a time with a local model, not a
+row-only linear solve. That is tractable (5 s a decode, and the response is close to
+diagonal) but it is not done here. The loader still cannot fire, and stage 2 is still
+empty.
