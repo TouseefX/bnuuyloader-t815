@@ -82,11 +82,34 @@ From the running 32-bit Android, over adb as root:
 ```sh
 adb shell su -c 'dd if=/dev/block/mmcblk0p8 of=/sdcard/PARAM-stock.bin bs=1M count=8'
 adb pull /sdcard/PARAM-stock.bin
-sha256sum PARAM-stock.bin
 ```
 
-Compare that hash with the `param-stock.bin` you gave the workflow. **If they differ,
-stop** -- you are on a different build than this port was derived for.
+The dump will be **8,388,608 bytes** (the whole partition) and its whole-file sha256 will
+**not** match `param-stock.bin` (1,157,120 bytes, which ends where the tar ends). That is
+expected and is not a problem. Compare it the right way instead:
+
+```sh
+python t815/compare_param.py /sdcard/PARAM-stock.bin param-stock.bin
+```
+
+It walks both tar archives and reports, member by member, which ones differ. **Every
+member except `logo.jpg` must be identical.** `logo.jpg` is allowed to differ: measured on
+a real T815, that member was 96,953 bytes against the factory 92,426, differing only in
+the "POWERED BY android" wordmark -- the device re-saved its own logo. That is also the
+clearest evidence that PARAM is not signature-checked, since a modified member booted.
+
+If any member *other* than `logo.jpg` differs, **stop** -- you are on a different build
+than this port was derived for.
+
+Two things in the dump are expected and are not corruption:
+
+- **zeros from the end of the tar to `0x700000`** -- the partition is 8 MiB and the
+  archive is 1.1 MiB.
+- **a second `j4fs` header at `0x700000`** (exactly `LOADER_BYTES`) holding
+  `console=ram loglevel=4`. That is the bootloader's own saved environment, written by
+  S-Boot when it boots a kernel. The factory image does not contain it, and every tablet
+  that flashed that factory image booted -- so its absence is proven harmless and S-Boot
+  regenerates it. A flash **will** zero it, which is why this is written down.
 
 You need root for this. If you do not have it, you do not have a backup, and without a
 backup the only recovery is the firmware image you started from.
