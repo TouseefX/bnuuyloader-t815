@@ -344,3 +344,46 @@ ships with the file you are about to flash.
 
 Then use `PARAM.tar` in **AP** -- or fall back to `heimdall flash --PARAM param.bin`,
 which takes the partition name directly and never needed a slot.
+
+---
+
+## 10. Eros Flash Tool (the app on the TV box)
+
+Eros (Gabriel2392/ErosFlashTool, v1.8.0) is an Android reimplementation of Odin that
+talks the Odin3 protocol over USB-OTG. It has **BL, AP, CP, CSC, UMS** slots and, per
+its changelog, *"Switched back to Odin-like look"*. It has **no PARAM slot**.
+
+It does not flash a slot named PARAM, but it does read the partition name from the
+member inside a tar -- which is what `dist/PARAM.tar` is built for:
+
+**Put `dist/PARAM.tar` in the AP slot.**
+
+- Its one member is named `param.bin`, so Eros writes that member to the partition
+  called PARAM.
+- **Do not put it in BL.** BL is the bootloader slot: it carries the bootloader
+  revision check and the signature flow. PARAM is not a bootloader partition, and this
+  image is not signed.
+- **Do not use the MD5 Check toggle as a safety gate.** Eros is an Odin3-protocol
+  tool, and `sboot.bin` has `pit_check_signature` / `pit_check_system_signature` but
+  none for PARAM -- that is the whole reason the exploit works. Eros will not be
+  checking a signature on this image, so the hash check in step 1 is still the only
+  guard. Use its **MD5 Check** only to confirm the tar downloaded intact.
+
+### Settings on Eros
+
+- **Auto Reboot** -- on is fine, or off if you want to watch the screen.
+- **Userdata Erase / Repartition / TFlash** -- off. Not needed for a PARAM write.
+- Load **only AP**. Nothing in BL, CP, CSC.
+
+### The test to do first, in Eros
+
+1. Put `PARAM.tar` (the **stock** one, built from the firmware-input release) in AP,
+   flash, and let it boot -- the tablet should show its normal logo.
+2. If it does, Eros has written PARAM correctly and your recovery path is proven with
+   the exact app you will use.
+3. Only then flash the probe tar.
+
+Note that Eros's own README says devices older than 2016 were "not brickable via
+software in our tests" and got no special support; that is about EUB/unbricking modes,
+not about the plain Odin3 flashing path, which is what this is. Still true: the probe
+cannot hang this tablet.
