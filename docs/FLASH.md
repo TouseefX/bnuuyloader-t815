@@ -406,3 +406,43 @@ Note that Eros's own README says devices older than 2016 were "not brickable via
 software in our tests" and got no special support; that is about EUB/unbricking modes,
 not about the plain Odin3 flashing path, which is what this is. Still true: the probe
 cannot hang this tablet.
+
+---
+
+## 11. Why this tablet's PARAM differs from the factory one
+
+Measured from the two tars, not guessed. Every one of the 29 members in the dump
+carries an mtime of **2016-09-20 01:22:27** (adv-env.img at :28). Every member of the
+factory package carries **2020-10-15 02:38:15**. And the bootloader running on the
+tablet reports itself as
+
+```
+Samsung S-Boot 4.0 for SM-T815N0 (Oct 15 2020 - 11:38:12)
+BOOTLOADER VERSION : T815N0KOS2CTJ3
+```
+
+-- the same 2020 build as `sboot.bin` in the BL package.
+
+So the picture is:
+
+- **The bootloader was updated to the 2020 build** and that is what runs.
+- **PARAM was not rewritten by that update.** Its contents date from a 2016-09-20
+  package -- four years earlier. S-Boot has `pit_update_bootloader_ota`, so an OTA can
+  refresh the bootloader without touching PARAM, and that is the consistent
+  explanation: the 2020 bootloader sits on a PARAM that was written by an earlier
+  firmware.
+- That is why only `logo.jpg` differs: the older package's boot logo is the old
+  "POWERED BY android" wordmark, and the 2020 one uses a smaller restyled mark. The
+  pixel diff is the wordmark and nothing else (rows 1762..1918, 1.3% of the image).
+
+**Does it matter for this port? No.** `compare_param.py` reports all members except
+`logo.jpg` identical, so every constant this port derived (runtime base, the allocator
+sentinel, the geometry) still applies to this tablet.
+
+Two things it does tell us, both useful:
+
+- **PARAM is not version-locked and not signature-checked.** A 2016 PARAM has been
+  booting under a 2020 bootloader on this very tablet. That is the premise of the
+  exploit, seen in the wild rather than only in the disassembly.
+- **A bootloader update leaves PARAM alone**, so a PARAM left over from an older
+  firmware is normal, not a sign of tampering.
