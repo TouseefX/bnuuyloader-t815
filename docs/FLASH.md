@@ -351,7 +351,7 @@ param.tar           md5 dcbe075d16dc5c73c2228c615b01ac22
 param.tar.md5       same tar with that md5 appended
 
 param.bin (stock)   08ea259846dc2c97de0d1a684e11c738f5944fa96570b39f13a8098463a53d28
-stock tar           md5 of the stock tar: 983482b550aa18046a59b49a3e690585
+stock tar (from CI)  md5 ff07693802b9f95912814489c3c0aece
 ```
 
 **Important:** an image built from *your own dump* has a different hash
