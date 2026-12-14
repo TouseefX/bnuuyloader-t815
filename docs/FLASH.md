@@ -301,3 +301,46 @@ So the failure modes are concrete:
 
 If Odin never sees the device in download mode, the port cannot carry data and there
 is nothing to flash from. If it does, the probe is one short, safe write.
+
+---
+
+## 9. Which slot? (Odin's AP / BL / CP / CSC names)
+
+Standard Odin has **no PARAM slot**. Those four buttons are for flashed firmware
+packages, and the file inside the package is what names the partition: `sboot.bin` in a
+BL tar goes to BOOTLOADER, `boot.img` goes to BOOT, and so on. **Odin maps by the file
+name inside the tar, not by the button you press.**
+
+So there are two ways to write PARAM from Odin:
+
+**a. A tar whose member is named `param.bin`, put in AP**
+
+That is what `dist/PARAM.tar` is: one member, `param.bin`, containing the probe. Odin
+reads the member name and writes it to the partition called PARAM. `AP` is the slot
+that accepts an arbitrary tar -- nothing about it says "system".
+
+Do not use `BL` for this. `BL` is the bootloader slot and carries the signature and
+version checks that go with it.
+
+**b. A "PARAM" slot, if your TV-box app has one**
+
+Some Odin builds (and most Android ports) expose every partition as a named slot. If
+yours lists **PARAM**, put the raw `param.bin` there directly and skip the tar.
+
+### Hashes to check before you press start
+
+```
+param.bin      3b8f88850f90b18a73ab0ace42316b3ed2219762d8a1ceac2987a2564aec7628
+PARAM.tar      (member param.bin is the file above)
+PARAM.tar.md5  md5 of the tar: dcbe075d16dc5c73c2228c615b01ac22
+```
+
+**Important:** an image built from *your own dump* has a different hash
+(`a5d41646eb3748155a4cce45b24dbec37242bae151c2d3068e1bd4939265fb9d`) because your tablet
+re-saved its `logo.jpg`. Both are legitimate; check against the `manifest.json` that
+ships with the file you are about to flash.
+
+### If your app only offers AP / BL / CP / CSC and nothing else
+
+Then use `PARAM.tar` in **AP** -- or fall back to `heimdall flash --PARAM param.bin`,
+which takes the partition name directly and never needed a slot.
