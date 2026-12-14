@@ -446,3 +446,42 @@ Two things it does tell us, both useful:
   exploit, seen in the wild rather than only in the disassembly.
 - **A bootloader update leaves PARAM alone**, so a PARAM left over from an older
   firmware is normal, not a sign of tampering.
+
+---
+
+## 12. Why the official BL package contains a param.bin too
+
+Because a BL package is not "the bootloader binary" -- it is an **Odin package of
+several partition images**, and this one happens to include `param.bin`:
+
+```
+BL_T815N0KOS2CTJ3_CL13040262_QB35099354_REV02_user_low_ship.tar.md5
+  sboot.bin   1,895,184 bytes   -> BOOTLOADER
+  param.bin   1,157,120 bytes   -> PARAM
+```
+
+Odin/Eros route every member to its partition **by the member name**, not by the slot
+button. The slot is only the file picker, plus the extra checks that belong to that
+class of image:
+
+- **BL** is for a package that contains a bootloader binary. It applies the bootloader
+  revision (`SW REV CHECK`) and signature path to `sboot.bin`.
+- **AP** accepts an arbitrary package. It is the general-purpose slot.
+
+So both facts are true at once:
+
+- A **full stock BL package** goes in **BL** -- it contains `sboot.bin` and `param.bin`
+  and Odin writes both. This is also a legitimate stock restore for PARAM, since it
+  overwrites it with the factory 2020 `param.bin`.
+- **Our tar contains only `param.bin`**, no bootloader, and it is not signed. It goes
+  in **AP**. Putting it in BL would ask the BL path to treat a lone PARAM member as a
+  bootloader package, which is the wrong check for the wrong thing.
+
+Confirmed in `sboot.bin`: the signature strings are `Verify_Binary_Signature`,
+`pit_check_signature`, `pit_check_system_signature`, `SECURE CHECK FAIL : (%s)` and
+`%s (%s) does not have a signature.` -- and for PARAM there is only a **format** check
+(`old j4fs param` / `new ustar param`), no signature check. That is consistent with the
+owner's 2016 PARAM having booted under the 2020 bootloader untouched.
+
+**So: AP for our single-member tar. BL only for a full BL package that carries
+sboot.bin.**
