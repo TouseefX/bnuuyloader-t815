@@ -24,8 +24,22 @@ The build runs on GitHub so nothing is compiled locally:
 
 It contains `param.bin`, `logo.jpg` and `manifest.json`. Keep all three.
 
-The workflow needs the stock PARAM as a **release asset** named `param-stock.bin`
-(the firmware is deliberately not in git), or a `STOCK_PARAM_URL` secret.
+The workflow fetches the firmware from this repo's **firmware-input** release, which
+holds both files extracted byte-for-byte from
+`BL_T815N0KOS2CTJ3_CL13040262_QB35099354_REV02_user_low_ship.tar.md5`:
+
+| asset | sha256 | what it is |
+|---|---|---|
+| `sboot.bin` | `97cd00e2a4e01e06…08d36162` | the bootloader every constant was measured against |
+| `param-stock.bin` | `08ea259846dc2c97…a53d28` | the factory PARAM the image is built from |
+
+Both hashes are asserted in the workflow, so a replaced asset fails the build instead
+of quietly rebasing the numbers. `param-stock.bin` carries no IMEI, serial, MAC or
+account: its only text member is `console=ram loglevel=4`.
+
+The build is reproducible: the committed workflow and these two inputs produce
+`3b8f8885…c7628` every time. If your download has a different hash, it was not built
+from these inputs and should not be flashed.
 
 ---
 
@@ -34,7 +48,8 @@ The workflow needs the stock PARAM as a **release asset** named `param-stock.bin
 ```sh
 # the image you downloaded
 sha256sum param.bin
-# must equal manifest.json : param_sha256
+# build from the firmware-input release:  3b8f88850f90b18a73ab0ace42316b3ed2219762d8a1ceac2987a2564aec7628
+# must match manifest.json : sha256
 ```
 
 Then the preflight, which checks the things that turn a failed attempt into a lost
