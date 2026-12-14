@@ -162,3 +162,60 @@ Not caution for its own sake. Two measured facts:
 
 Flashing a loader whose trap is invalid means `malloc_core` walks an unmapped pointer:
 a hang, with no code able to recover. That is why `--mode loader` refuses.
+
+---
+
+## 7. Can this be done without a PC?
+
+**Not today, and the reason is measured rather than assumed.**
+
+The tablet cannot flash itself, because:
+
+- **S-Boot cannot read a file.** Strings and imports in `sboot.bin` contain **0**
+  occurrences of `fopen`, `fread`, `mount`, `vfat`, or `FAT`, and `PARAM` has no path
+  string at all -- `read_param_file` addresses it by partition id from the PIT. There is
+  no "drop `param.bin` on a microSD and let the bootloader pick it up" path. It does not
+  have a filesystem to find the file with.
+- **`ODIN MODE (SDCARD)` does not help.** That label is chosen by reading a register at
+  `0x20000000` (`movw r3, #0x9633 / movt r3, #0x6626 / ldr r0, [r2]`), so it is a
+  factory wiring state, not a card you can prepare. It selects which banner is printed.
+- **Download mode is a USB device, not a host.** The port must look like a phone to
+  something else. A tablet cannot be both ends of the same cable, so anything running
+  *on* this tablet -- Termux, an app, a script -- cannot reach download mode at all.
+- **The write needs an unlocked raw block write**, which means download mode or root.
+  There is no root, and the way to root it is itself an Odin/heimdall flash.
+
+### What the minimum is
+
+Not "a PC" -- **any USB host**. `heimdall` runs on Linux, BSD and macOS, so this is one
+command on almost any computer, including a Raspberry Pi:
+
+```sh
+heimdall flash --PARAM param.bin
+```
+
+Odin needs Windows. Both are a ten-minute loan if you do not own either.
+
+### The TV box with an Odin app
+
+Only plausible if the box is a **USB host** *and* speaks Samsung's protocol over USB.
+Android Odin apps generally drive a Windows-style USB stack and expect a root hub the
+box may not expose. Unknown, and cheap to test before it matters: plug a USB stick or a
+keyboard into the box. If nothing enumerates, the box cannot help with the tablet
+either. Do not count it as your way back until you have seen it talk to *something*.
+
+### If you flash with no way back
+
+Two facts bear on how bad that is, both measured:
+
+- **Download mode is offered before the logo is loaded.** `do_download` runs at
+  `0x23E02C18` and `load_logo` at `0x23E02D00`, so a PARAM image that misbehaves
+  misbehaves *after* the device has already offered a download session. A bad PARAM
+  does not usually destroy the way back in.
+- **PARAM is format-checked and not signature-checked**, so the bootloader will accept a
+  wrong image rather than reject it. Nothing will stop you; the hash check in step 1 is
+  the only thing that will.
+
+That combination means flashing without a host is survivable but undignified: you would
+be able to *reach* download mode and unable to *use* it until you found a host. So do the
+probe in the same session as a host you have already seen enumerate the tablet.
