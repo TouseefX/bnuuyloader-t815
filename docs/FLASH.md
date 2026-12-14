@@ -124,6 +124,18 @@ heimdall flash --PARAM param.bin
 
 or with Odin: put `param.bin` in the **PARAM** slot and flash.
 
+### Before you tick anything in Odin
+
+An Odin that "allows everything" almost always means one box is checked: **Nand Erase
+All**, sometimes labelled "Erase all". **Leave it off.** It erases *every* partition
+instead of writing the one you selected, which on this tablet can take the PIT, the EFS
+and the serial-number partitions with it -- turning a flash that cannot fail into a
+device that cannot be recovered. It is not needed to write PARAM.
+
+Safe set for this job: **Auto Reboot on**, **F. Reset Time** optional, **Nand Erase All
+off**, **Re-Partition off**, and **only the PARAM slot filled**. Nothing in AP, BL, CP
+or CSC.
+
 The partition is 8 MiB and the image is 1.19 MiB, so the write is short and the
 region after it is left as it was.
 
@@ -221,11 +233,25 @@ Odin needs Windows. Both are a ten-minute loan if you do not own either.
 
 ### The TV box with an Odin app
 
-Only plausible if the box is a **USB host** *and* speaks Samsung's protocol over USB.
-Android Odin apps generally drive a Windows-style USB stack and expect a root hub the
-box may not expose. Unknown, and cheap to test before it matters: plug a USB stick or a
-keyboard into the box. If nothing enumerates, the box cannot help with the tablet
-either. Do not count it as your way back until you have seen it talk to *something*.
+**Confirmed working on this setup** by the owner: the box is a USB host and its Odin app
+has flashed this tablet before. That makes it a real option, not a guess -- which means
+the tablet may never need a PC at all.
+
+Two things to settle with it, in this order, before the probe:
+
+1. **Nothing destructive is ticked.** "Allows everything to be flashed" is the setting
+   that lets you write PARAM without a signature check -- which is what this exploit
+   needs. It is usually Nand Erase All / Erase all, and that same box erases *every*
+   partition. Use the app's normal flash, PARAM slot only, erase off. See the safe set
+   above.
+2. **Prove the way back with the app you will use to recover.** Flash the stock
+   `param.bin` from the firmware-input release to PARAM *first* and let the tablet boot.
+   If that boots and shows the normal Samsung logo, the box has written PARAM correctly
+   and the recovery path is exercised -- not assumed. Only then flash the probe.
+
+That round trip is the whole safety margin: if the same app, same cable and same slot
+can write the stock image and the tablet boots, then a bad probe costs one more flash
+of the same stock image.
 
 ### If you flash with no way back
 
