@@ -195,3 +195,34 @@ was ever enrolled in a managed scheme, which a personal tablet normally is not.
 verified and passes every check I can run — but because its one safety-critical
 behaviour is unexecuted, and the recovery path probably depends on the partition the
 write modifies.
+
+## Follow-up: per-byte control, attempted
+
+The uniform-colour proof above stands, so the remaining route is per-byte control: put
+the four header bytes in the first four pixels of row 2048 and let the DCT round trip
+carry them. Tried, and the result is not zero but **one**.
+
+Method: build the card at quality 100, subsampling 0, decode it, read the last row.
+The naive placement (pixel RGB = the four target bytes) came out off by one on four
+bytes. A damped least-squares solve over the 24 pixel channels did not close it, and
+neither did integer hill-climbing or widening the solve to the whole 8-row block. The
+reason is visible in a single experiment: changing one channel of one pixel also moves
+a neighbouring byte (red in pixel 1 moved the blue of pixel 0), because the RGB<->YCbCr
+round trip mixes the channels. So each of the 12 bytes is a small function of many
+pixels, and at the block edge the solution wants a negative value that saturates at 0.
+
+The measured shortfall, aiming at a deliberately enlarged whole-block header:
+
+```
+aimed  size=0x001FFFB0  free=1  next=0x23ECD048
+got    size=0x011FFFB1  free=1  next=0x23EDD048
+```
+
+One byte landing high turns `size` from 2,097,072 (inside the 0x1FFFF0 limit) into
+18,874,289 -- nine times the arena. `next` did land in RAM. So the technique reaches
+*close*, not *exact*, and a header that is off by one byte is not a header.
+
+This is a measurement about DCT rounding, not about intent: it says a per-pixel
+placement on the last row is not sufficient, not that no block of pixels can be made
+to work. A search over the full 64-pixel block with a validity objective (rather than
+an exactness objective) is the next thing to try, and is cheap to run.
