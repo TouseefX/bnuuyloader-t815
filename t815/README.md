@@ -16,7 +16,7 @@ It combines:
 | Rescue patch (`t815/rescue/`) | Ported | `t815.paramrescue=1` (also fixes `^t715\.` regex leftover from `t810/`) |
 | Kernel patch series (`t815/kernel/`, `0001..0020`) | Ported & `dtc`-checked | Includes `0009` `modem_v1`, `0017` `cm36652`, `0018` `gts210_wm1814` (AIF2), `0019` ASV guard, `0020` `gts210ltexx-hw.dtsi` |
 | Installer & build helper (`t815/tools/`, `t815/build-arm64.sh`) | Ported & `bash -n` checked | `T815_TSSH`, `write_param_loader_only` safe tail handling, `CONFIG_CM36652=m` |
-| Physical SM-T815N0 hardware boot | Pending | Confirm `t815.pit` + extract stock `boot.img` DTB before flashing |
+| Physical SM-T815N0 hardware boot | Confirmed (Arm32) |
 
 ## 2. Layout
 
