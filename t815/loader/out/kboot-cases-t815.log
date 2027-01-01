@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/home/antigravity/bunnyloader-t810/t815/loader/scripts/kboot_cases.py", line 267, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/antigravity/bunnyloader-t810/t815/loader/scripts/kboot_cases.py", line 201, in main
+    other = args.slot_other.read_bytes() if args.slot_other else another(good)
+                                                                 ^^^^^^^^^^^^^
+  File "/home/antigravity/bunnyloader-t810/t815/loader/scripts/kboot_cases.py", line 136, in another
+    image[0x30000] ^= 0x5A
+    ~~~~~^^^^^^^^^
+IndexError: bytearray index out of range

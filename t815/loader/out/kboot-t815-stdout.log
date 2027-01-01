@@ -1,0 +1,6 @@
+stage 2 (stage2-kboot-t815.bin, 14044 bytes) holds no hash of a kernel: it checks the kernel against the record of the slot the ARM32 code chose (0x40003000)
+the production loader: the kernel in CACHE (sector 6553600), slot A at sector 6684672, slot B at sector 6815744, 64 MiB each; the AArch64 entry at 0x24222000
+S-Boot's decoder (326,327,211 instructions): image 310x13501, stride 932, bytes at 0x24f00000: 00 00 00 00 00 00 00 00 00 00 01 00 00 00 22 24 | spill 24 24 00 00 00 00 00 00
+    B0 = {size 0x00000000, free byte 0x00, prev 0x00010000, next 0x24220000}
+    the heap head is the one the loader is forged for; the 64 bytes after the last row are as before the decode
+kboot-t815.param: 8388608 bytes, sha256 6867df4dc2bb0b7d754b9654d6a40fba269f8ff1a0a7ccee78a306e26c7e58f9

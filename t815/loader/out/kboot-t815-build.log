@@ -1,0 +1,1122 @@
+$ build_stage2.py /home/antigravity/bunnyloader-t810/t815/loader/out/stage2-kboot-t815.bin --marker KBOOT: EL2 --prod --handoff --watchdog-arm --slot
+    .text        at 0x24224000, 0x3358 bytes
+    .rodata      at 0x24227358, 0x384 bytes
+    .bss         at 0x242276e0, 0x40 bytes
+    stage2_entry=0000000024224000  stage2_main=0000000024224030  dump=0000000024226de0  boot_el1=0000000024227280  handoff_report.cluster=000000002422767c  handoff_report.mif=00000000242276a0  handoff_report.peris=00000000242276b8  handoff_report.pmu=00000000242276c0  handoff_report.wdt=00000000242276cc  __bss_start=00000000242276e0  record=00000000242276e0  __bss_end=0000000024227720
+/home/antigravity/bunnyloader-t810/t815/loader/out/stage2-kboot-t815.bin: 14044 bytes, linked at 0x24224000
+$ build_ffree.py /home/antigravity/bunnyloader-t810/t815/loader/dumps/param-stock.bin /home/antigravity/bunnyloader-t810/t815/loader/out/kboot-t815.param --payload kboot --marker KBOOT: EL2 --vectors --mmu --stage2 /home/antigravity/bunnyloader-t810/t815/loader/out/stage2-kboot-t815.bin --out-jpeg /home/antigravity/bunnyloader-t810/t815/loader/out/kboot-t815-logo.jpg --verify
+AArch64 entry at 0x24220800 (4096 bytes, 1108 of code), read back:
+    24220800  msr        daifset, #0xf
+    24220804  mrs        x19, currentel
+    24220808  mrs        x20, daif
+    2422080c  adr        x0, #0x24221000
+    24220810  msr        vbar_el2, x0
+    24220814  isb        
+    24220818  bl         #0x24220b00
+    2422081c  bl         #0x24220b20
+    24220820  adr        x14, #0x24220c5f
+    24220824  bl         #0x24220b34
+    24220828  mov        x17, x19
+    2422082c  bl         #0x24220bc8
+    24220830  adr        x14, #0x24220c8c
+    24220834  bl         #0x24220b34
+    24220838  mov        x17, x20
+    2422083c  bl         #0x24220bc8
+    24220840  mov        x14, x26
+    24220844  bl         #0x24220b34
+    24220848  bl         #0x24220b60
+    2422084c  bl         #0x24220b20
+    24220850  mov        x14, x27
+    24220854  bl         #0x24220b34
+    24220858  adr        x14, #0x24220c93
+    2422085c  bl         #0x24220b34
+    24220860  mov        x14, x26
+    24220864  bl         #0x24220b34
+    24220868  bl         #0x24220b60
+    2422086c  mov        x0, #0
+    24220870  movk       x0, #0x9000, lsl #16
+    24220874  mov        x4, #0
+    24220878  add        x5, x4, #1
+    2422087c  lsl        x5, x5, #0xc
+    24220880  add        x5, x5, x0
+    24220884  orr        x6, x5, #3
+    24220888  str        x6, [x0, x4, sxtx #3]
+    2422088c  mov        x7, #0
+    24220890  lsl        x14, x4, #0x1e
+    24220894  lsl        x16, x7, #0x15
+    24220898  add        x14, x14, x16
+    2422089c  mov        x15, #0x701
+    242208a0  mov        x16, #0x20000000
+    242208a4  cmp        x14, x16
+    242208a8  b.lo       #0x242208d8
+    242208ac  mov        x16, #0xde800000
+    242208b0  cmp        x14, x16
+    242208b4  b.hs       #0x242208d8
+    242208b8  orr        x15, x15, #4
+    242208bc  mov        x16, #0x25c00000
+    242208c0  cmp        x14, x16
+    242208c4  b.lo       #0x242208d8
+    242208c8  mov        x16, #0x26400000
+    242208cc  cmp        x14, x16
+    242208d0  b.hs       #0x242208d8
+    242208d4  add        x15, x15, #4
+    242208d8  orr        x15, x15, x14
+    242208dc  str        x15, [x5, x7, sxtx #3]
+    242208e0  add        x7, x7, #1
+    242208e4  cmp        x7, #0x200
+    242208e8  b.lo       #0x24220890
+    242208ec  add        x4, x4, #1
+    242208f0  cmp        x4, #4
+    242208f4  b.lo       #0x24220878
+    242208f8  mov        x7, #4
+    242208fc  mov        x6, #0
+    24220900  str        x6, [x0, x7, sxtx #3]
+    24220904  add        x7, x7, #1
+    24220908  cmp        x7, #0x200
+    2422090c  b.lo       #0x24220900
+    24220910  dsb        sy
+    24220914  mov        x0, #0xff00
+    24220918  movk       x0, #0x44, lsl #16
+    2422091c  msr        mair_el2, x0
+    24220920  mov        x0, #0x1720
+    24220924  movk       x0, #0x8082, lsl #16
+    24220928  msr        tcr_el2, x0
+    2422092c  mov        x0, #0
+    24220930  movk       x0, #0x9000, lsl #16
+    24220934  msr        ttbr0_el2, x0
+    24220938  tlbi       alle2
+    2422093c  dsb        sy
+    24220940  isb        
+    24220944  mrs        x0, sctlr_el2
+    24220948  orr        x0, x0, #0x1000
+    2422094c  orr        x0, x0, #4
+    24220950  orr        x0, x0, #1
+    24220954  msr        sctlr_el2, x0
+    24220958  isb        
+    2422095c  ic         iallu
+    24220960  dsb        sy
+    24220964  isb        
+    24220968  bl         #0x24220b20
+    2422096c  mov        x14, x27
+    24220970  bl         #0x24220b34
+    24220974  adr        x14, #0x24220cdb
+    24220978  bl         #0x24220b34
+    2422097c  adr        x24, #0x24220cef
+    24220980  mrs        x17, sctlr_el2
+    24220984  bl         #0x24220c14
+    24220988  adr        x24, #0x24220d23
+    2422098c  mrs        x17, tcr_el2
+    24220990  bl         #0x24220c14
+    24220994  adr        x24, #0x24220d2c
+    24220998  mrs        x17, ttbr0_el2
+    2422099c  bl         #0x24220c34
+    242209a0  adr        x24, #0x24220d19
+    242209a4  mrs        x17, mair_el2
+    242209a8  bl         #0x24220c14
+    242209ac  mov        x14, x26
+    242209b0  bl         #0x24220b34
+    242209b4  bl         #0x24220b60
+    242209b8  bl         #0x24220b20
+    242209bc  mov        x14, x27
+    242209c0  bl         #0x24220b34
+    242209c4  adr        x24, #0x24220cfa
+    242209c8  mrs        x17, hcr_el2
+    242209cc  bl         #0x24220c14
+    242209d0  adr        x24, #0x24220d03
+    242209d4  mrs        x17, sctlr_el1
+    242209d8  bl         #0x24220c14
+    242209dc  adr        x24, #0x24220d0e
+    242209e0  mrs        x17, cpacr_el1
+    242209e4  bl         #0x24220c14
+    242209e8  adr        x24, #0x24220d37
+    242209ec  mrs        x17, vbar_el2
+    242209f0  bl         #0x24220c14
+    242209f4  mov        x14, x26
+    242209f8  bl         #0x24220b34
+    242209fc  bl         #0x24220b60
+    24220a00  bl         #0x24220b20
+    24220a04  mov        x14, x27
+    24220a08  bl         #0x24220b34
+    24220a0c  mov        x0, #0x80c
+    24220a10  movk       x0, #0x105c, lsl #16
+    24220a14  ldr        w17, [x0]
+    24220a18  adr        x24, #0x24220d41
+    24220a1c  bl         #0x24220c14
+    24220a20  adr        x24, #0x24220d4a
+    24220a24  mrs        x17, midr_el1
+    24220a28  bl         #0x24220c14
+    24220a2c  adr        x24, #0x24220d50
+    24220a30  mrs        x17, mpidr_el1
+    24220a34  bl         #0x24220c14
+    24220a38  mov        x14, x26
+    24220a3c  bl         #0x24220b34
+    24220a40  bl         #0x24220b60
+    24220a44  mov        x0, #0
+    24220a48  movk       x0, #0x9002, lsl #16
+    24220a4c  mov        sp, x0
+    24220a50  mov        x0, #0x4000
+    24220a54  movk       x0, #0x2422, lsl #16
+    24220a58  blr        x0
+    24220a5c  bl         #0x24220b00
+    24220a60  bl         #0x24220b20
+    24220a64  mov        x14, x27
+    24220a68  bl         #0x24220b34
+    24220a6c  adr        x14, #0x24220da5
+    24220a70  bl         #0x24220b34
+    24220a74  mov        x14, x26
+    24220a78  bl         #0x24220b34
+    24220a7c  bl         #0x24220b60
+    24220a80  mov        x0, #0x400
+    24220a84  movk       x0, #0x105c, lsl #16
+    24220a88  mov        w1, #1
+    24220a8c  str        w1, [x0]
+    24220a90  b          #0x24220a90
+    24220a94  msr        daifset, #0xf
+    24220a98  bl         #0x24220b00
+    24220a9c  mrs        x19, esr_el2
+    24220aa0  mrs        x20, elr_el2
+    24220aa4  mrs        x21, far_el2
+    24220aa8  mrs        x22, spsr_el2
+    24220aac  bl         #0x24220b20
+    24220ab0  mov        x14, x27
+    24220ab4  bl         #0x24220b34
+    24220ab8  adr        x14, #0x24220e12
+    24220abc  bl         #0x24220b34
+    24220ac0  adr        x24, #0x24220e25
+    24220ac4  mov        x17, x19
+    24220ac8  bl         #0x24220c14
+    24220acc  adr        x24, #0x24220e2a
+    24220ad0  mov        x17, x20
+    24220ad4  bl         #0x24220c14
+    24220ad8  adr        x24, #0x24220e2f
+    24220adc  mov        x17, x21
+    24220ae0  bl         #0x24220c14
+    24220ae4  adr        x24, #0x24220e34
+    24220ae8  mov        x17, x22
+    24220aec  bl         #0x24220c14
+    24220af0  mov        x14, x26
+    24220af4  bl         #0x24220b34
+    24220af8  bl         #0x24220b60
+    24220afc  b          #0x24220a80
+    24220b00  mov        x9, #0xfffc
+    24220b04  movk       x9, #0x25ff, lsl #16
+    24220b08  mov        x12, #0
+    24220b0c  movk       x12, #0x2600, lsl #16
+    24220b10  adr        x25, #0x24220e3a
+    24220b14  adr        x26, #0x24220e3c
+    24220b18  adr        x27, #0x24220c54
+    24220b1c  ret        
+    24220b20  ldr        w10, [x9]
+    24220b24  and        x11, x10, #0x1fffff
+    24220b28  add        x13, x12, x11
+    24220b2c  mov        x28, #0
+    24220b30  ret        
+    24220b34  ldrb       w15, [x14], #1
+    24220b38  cbz        w15, #0x24220b5c
+    24220b3c  strb       w15, [x13], #1
+    24220b40  add        x28, x28, #1
+    24220b44  add        x16, x12, #0x200, lsl #12
+    24220b48  cmp        x13, x16
+    24220b4c  b.eq       #0x24220b54
+    24220b50  b          #0x24220b34
+    24220b54  mov        x13, x12
+    24220b58  b          #0x24220b34
+    24220b5c  ret        
+    24220b60  add        w11, w10, w28
+    24220b64  str        w11, [x9]
+    24220b68  dc         cvac, x9
+    24220b6c  and        x10, x10, #0x1fffff
+    24220b70  add        x17, x10, x28
+    24220b74  and        x15, x10, #0xffffffffffffffc0
+    24220b78  mov        x14, #0x200000
+    24220b7c  cmp        x17, x14
+    24220b80  csel       x14, x17, x14, lo
+    24220b84  add        x16, x12, x15
+    24220b88  dc         cvac, x16
+    24220b8c  add        x15, x15, #0x40
+    24220b90  cmp        x15, x14
+    24220b94  b.lo       #0x24220b84
+    24220b98  subs       x17, x17, #0x200, lsl #12
+    24220b9c  b.ls       #0x24220bc0
+    24220ba0  add        x14, x17, #0x3f
+    24220ba4  and        x14, x14, #0xffffffffffffffc0
+    24220ba8  mov        x15, #0
+    24220bac  add        x16, x12, x15
+    24220bb0  dc         cvac, x16
+    24220bb4  add        x15, x15, #0x40
+    24220bb8  cmp        x15, x14
+    24220bbc  b.lo       #0x24220bac
+    24220bc0  dsb        sy
+    24220bc4  ret        
+    24220bc8  mov        x16, #0x1c
+    24220bcc  b          #0x24220bd0
+    24220bd0  lsr        x15, x17, x16
+    24220bd4  and        x15, x15, #0xf
+    24220bd8  cmp        x15, #0xa
+    24220bdc  b.lo       #0x24220be8
+    24220be0  add        x15, x15, #0x57
+    24220be4  b          #0x24220bec
+    24220be8  add        x15, x15, #0x30
+    24220bec  strb       w15, [x13], #1
+    24220bf0  add        x28, x28, #1
+    24220bf4  add        x11, x12, #0x200, lsl #12
+    24220bf8  cmp        x13, x11
+    24220bfc  b.eq       #0x24220c0c
+    24220c00  subs       x16, x16, #4
+    24220c04  b.ge       #0x24220bd0
+    24220c08  ret        
+    24220c0c  mov        x13, x12
+    24220c10  b          #0x24220c00
+    24220c14  mov        x29, x30
+    24220c18  mov        x14, x25
+    24220c1c  bl         #0x24220b34
+    24220c20  mov        x14, x24
+    24220c24  bl         #0x24220b34
+    24220c28  mov        x16, #0x1c
+    24220c2c  mov        x30, x29
+    24220c30  b          #0x24220bd0
+    24220c34  mov        x29, x30
+    24220c38  mov        x14, x25
+    24220c3c  bl         #0x24220b34
+    24220c40  mov        x14, x24
+    24220c44  bl         #0x24220b34
+    24220c48  mov        x16, #0x3c
+    24220c4c  mov        x30, x29
+    24220c50  b          #0x24220bd0
+    vector table at 0x24221000 (2 KiB aligned): 16 slots, each b #0x24220a94; the blob ends at 0x24221800
+the production loader: the kernel in CACHE (sector 6553600), slot A at sector 6684672, slot B at sector 6815744, 64 MiB each; the AArch64 entry at 0x24222000
+    24220110  b        #0x24220254
+    24220114  cmpmi    r2, r0, asr r1
+    24220118  cdpmi    p0, #4, c2, c5, c13, #2
+    2422011c  ldrbmi   r2, [r6, #-0x56]
+    24220120  svcmi    #0x495352
+    24220124  andeq    r0, r0, lr, asr #32
+    24220128  svcmi    #0x4f424b
+    2422012c  strtvc   r3, [r0], #-0xa54
+    24220130  andeq    r7, r0, r2, ror sb
+    24220134  svcmi    #0x4f424b
+    24220138  strvc    r3, [r0, #-0xa54]!
+    2422013c  andeq    r0, r0, r0, ror r0
+    24220140  svcmi    #0x4f424b
+    24220144  qsaxvs   r3, r0, r4
+    24220148  rsbvs    r6, ip, #0x6100
+    2422014c  rsbhs    r6, fp, r1, ror #6
+    24220150  rsbshs   r6, r2, r6, ror #30
+    24220154  .word     73696874
+    24220158  svcvs    #0x6f6220
+    2422015c  .word     61203a74
+    24220160  strbtvc  r2, [r1], #-0x6e
+    24220164  rsbvc    r6, sp, r4, ror r5
+    24220168  mcrvs    p0, #3, r2, c9, c4, #3
+    2422016c  strbvs   r6, [lr, #-0xf20]!
+    24220170  rsbhs    r6, r6, r0, lsr #30
+    24220174  rsbhs    r6, r5, r4, ror r8
+    24220178  rsbhs    r7, pc, r4, ror r7
+    2422017c  strbtvc  r6, [pc], #-0xf62
+    24220180  strbvs   r2, [r2, #-0x73]!
+    24220184  ldrbvs   r6, [r2, #-0xf66]!
+    24220188  strbtvs  r6, [sb], #-0x420
+    2422018c  strbtvc  r6, [pc], #-0xe20
+    24220190  rsbvc    r7, r5, r0, lsr #4
+    24220194  rsbshs   r7, r4, pc, ror #4
+    24220198  strbtvc  r6, [r1], #-0x874
+    2422019c  rsbshs   r6, r4, r0, lsr #18
+    242201a0  rsbshs   r6, r3, r7, ror r1
+    242201a4  eorshs   r7, fp, r5, ror r0
+    242201a8  svcvs    #0x422d53
+    242201ac  .word     7327746f
+    242201b0  rsbvc    r6, r5, #32, #22
+    242201b4  rsbhs    r6, ip, lr, ror #10
+    242201b8  strbtvc  r6, [pc], #-0xf62
+    242201bc  andeq    r0, r0, r3, ror sl
+    242201c0  svcvs    #0x422d53
+    242201c4  .word     7327746f
+    242201c8  rsbvc    r6, r5, #32, #22
+    242201cc  rsbhs    r6, ip, lr, ror #10
+    242201d0  strbtvc  r6, [pc], #-0xf62
+    242201d4  andeq    r0, r0, r3, ror r0
+    242201d8  svcmi    #0x4f424b
+    242201dc  strtvc   r3, [r0], #-0xa54
+    242201e0  eorshs   r7, sl, r2, ror sb
+    242201e4  rsbhs    r6, r5, r4, ror r8
+    242201e8  strbtlo  r7, [sp], -r1, ror #4
+    242201ec  strbvs   r2, [fp, #-0x34]!
+    242201f0  stclvs   p14, c6, [r5], #-0x1c8
+    242201f4  rsbhs    r6, r6, r0, lsr #30
+    242201f8  stmdami  r3, {r0, r1, r6, r8, lr} ^
+    242201fc  .word     73692045
+    24220200  ldmdbvs  r2!, {r5, sl, ip, sp, lr} ^
+    24220204  strtvc   r6, [r0], #-0x465
+    24220208  rsbshs   r6, r3, r8, ror #18
+    2422020c  strbtvc  r6, [pc], #-0xf62
+    24220210  andeq    r0, r0, sl
+    24220214  svcmi    #0x4f424b
+    24220218  .word     53203a54
+    2422021c  svcvs    #0x6f422d
+    24220220  svcvs    #0x642074
+    24220224  cdpvs    p3, #2, c7, c0, c5, #3
+    24220228  stcvs    p4, c7, [r0, #-0x1bc]!
+    2422022c  eorlo    r7, r0, r1, rrx
+    24220230  eorslo   r3, r0, r8, ror r4
+    24220234  eorslo   r3, r0, r0, lsr r0
+    24220238  .word     53203a30
+    2422023c  svcvs    #0x6f422d
+    24220240  rsbshs   r2, r3, r4, ror r7
+    24220244  cdpvs    p5, #7, c6, c2, c11, #3
+    24220248  eorvs    r6, r0, #0x6500
+    2422024c  cmnvc    r4, #0x1bc
+    24220250  andeq    r0, r0, sl
+    24220254  mov      r8, #0x26000000
+    24220258  ldr      r7, [pc, #0xf0]
+    2422025c  orr      r7, r7, #0x100000
+    24220260  ldr      r0, [pc, #0xec]
+    24220264  ldr      r4, [r0]
+    24220268  mov      fp, #0x1f0000
+    2422026c  subs     fp, r4, fp
+    24220270  movlo    fp, #0
+    24220274  mov      r0, r4
+    24220278  sub      r2, pc, #0x16c
+    2422027c  mov      r3, #0x11
+    24220280  mov      r1, #0x20000
+    24220284  mov      lr, pc
+    24220288  b        #0x24220a44
+    2422028c  cmp      r0, #0
+    24220290  beq      #0x24220364
+    24220294  mov      r5, r0
+    24220298  mov      r6, #2
+    2422029c  cmp      r5, fp
+    242202a0  bls      #0x24220364
+    242202a4  mov      r0, r5
+    242202a8  sub      r1, r5, fp
+    242202ac  sub      r2, pc, #0x1a0
+    242202b0  mov      r3, #0x11
+    242202b4  mov      lr, pc
+    242202b8  b        #0x24220a44
+    242202bc  cmp      r0, #0
+    242202c0  beq      #0x24220364
+    242202c4  mov      r4, r0
+    242202c8  sub      r1, r5, r4
+    242202cc  mov      r0, r5
+    242202d0  sub      r2, pc, #0x1b0
+    242202d4  mov      r3, #0xa
+    242202d8  mov      lr, pc
+    242202dc  b        #0x24220a44
+    242202e0  cmp      r0, #0
+    242202e4  beq      #0x24220340
+    242202e8  push     {r0, r1}
+    242202ec  sub      r1, r5, r0
+    242202f0  mov      r0, r5
+    242202f4  sub      r2, pc, #0x1c8
+    242202f8  mov      r3, #9
+    242202fc  mov      lr, pc
+    24220300  b        #0x24220a44
+    24220304  cmp      r0, #0
+    24220308  bne      #0x2422033c
+    2422030c  ldr      r1, [sp]
+    24220310  sub      r1, r5, r1
+    24220314  mov      r0, r5
+    24220318  sub      r2, pc, #0x160
+    2422031c  mov      r3, #0x15
+    24220320  mov      lr, pc
+    24220324  b        #0x24220a44
+    24220328  cmp      r0, #0
+    2422032c  bne      #0x2422033c
+    24220330  add      sp, sp, #8
+    24220334  sub      r0, pc, #0x1fc
+    24220338  b        #0x24220950
+    2422033c  add      sp, sp, #8
+    24220340  mov      r5, r4
+    24220344  subs     r6, r6, #1
+    24220348  bne      #0x2422029c
+    2422034c  b        #0x24220364
+    24220350  .word     000fffff
+    24220354  ldrbhs   pc, [pc, #0xffc]!
+    24220358  rsbeq    r0, r6, r0
+    2422035c  rsbeq    r0, r8, r0
+    24220360  andeq    r0, r0, r0
+    24220360  .word     00000000
+    24220364  sub      r0, pc, #0x194
+    24220368  ldr      r4, [pc, #0x674]
+    2422036c  blx      r4
+    24220370  ldr      r0, [pc, #0x670]
+    24220374  mov      r1, #0x80000
+    24220378  str      r1, [r0]
+    2422037c  mov      r1, #1
+    24220380  strb     r1, [r0, #4]
+    24220384  mov      r1, #0
+    24220388  str      r1, [r0, #8]
+    2422038c  ldr      r1, [pc, #0x658]
+    24220390  str      r1, [r0, #0xc]
+    24220394  ldr      r0, [pc, #0x654]
+    24220398  ldr      r1, [pc, #0x648]
+    2422039c  str      r1, [r0, #0xc]
+    242203a0  ldr      r5, [pc, #0x64c]
+    242203a4  mrc      p15, #0, r4, c2, c0, #0
+    242203a8  and      r4, r4, r5
+    242203ac  add      r4, r4, #0x1000
+    242203b0  ldr      r4, [r4]
+    242203b4  tst      r4, #3
+    242203b8  bne      #0x242203fc
+    242203bc  sub      r0, pc, #0x1b0
+    242203c0  b        #0x24220950
+    242203c4  svcmi    #0x4f424b
+    242203c8  .word     53203a54
+    242203cc  svcvs    #0x6f422d
+    242203d0  rsbshs   r2, r3, r4, ror r7
+    242203d4  cmnvc    r2, #0x198000
+    242203d8  strbvs   r2, [ip, #-0xd74]!
+    242203dc  rsbhs    r6, ip, r6, ror r5
+    242203e0  rsbsvc   r6, r4, #0x650
+    242203e4  svcvs    #0x662079
+    242203e8  ldmdavc  r0!, {r1, r4, r5, r6, sp}
+    242203ec  eorslo   r3, r0, r4, lsr r0
+    242203f0  eorslo   r3, r0, r0, lsr r0
+    242203f4  eorlo    r2, r5, sl, lsr r0
+    242203f8  andeq    r7, sl, r8, lsr r8
+    242203fc  str      r4, [sp, #-4]!
+    24220400  mov      r1, r4
+    24220404  sub      r0, pc, #0x48
+    24220408  ldr      r4, [pc, #0x5d4]
+    2422040c  blx      r4
+    24220410  pop      {r4}
+    24220414  mrc      p15, #0, r4, c2, c0, #0
+    24220418  and      r4, r4, r5
+    2422041c  add      r4, r4, #0x400
+    24220420  ldr      r4, [r4]
+    24220424  tst      r4, #3
+    24220428  beq      #0x242204ac
+    2422042c  mrc      p15, #0, r4, c2, c0, #0
+    24220430  and      r4, r4, r5
+    24220434  add      r4, r4, #0x400
+    24220438  add      r4, r4, #0x14
+    2422043c  ldr      r4, [r4]
+    24220440  tst      r4, #3
+    24220444  beq      #0x242204ac
+    24220448  ldr      r0, [pc, #0x5a8]
+    2422044c  ldr      r1, [r0]
+    24220450  orr      r1, r1, #0x20000
+    24220454  str      r1, [r0]
+    24220458  ldr      r0, [pc, #0x59c]
+    2422045c  ldr      r1, [r0]
+    24220460  bic      r1, r1, #0x1000000
+    24220464  bic      r1, r1, #0x800000
+    24220468  str      r1, [r0]
+    2422046c  ldr      r0, [pc, #0x58c]
+    24220470  ldr      r1, [r0]
+    24220474  bic      r1, r1, #0x1000000
+    24220478  str      r1, [r0]
+    2422047c  ldr      r0, [pc, #0x580]
+    24220480  movw     r1, #0x772e
+    24220484  str      r1, [r0]
+    24220488  str      r1, [r0, #4]
+    2422048c  ldr      r0, [pc, #0x574]
+    24220490  movw     r1, #0xff39
+    24220494  str      r1, [r0]
+    24220498  ldr      r0, [pc, #0x568]
+    2422049c  mcr      p15, #0, r0, c7, c14, #1
+    242204a0  ldr      r0, [pc, #0x564]
+    242204a4  mcr      p15, #0, r0, c7, c14, #1
+    242204a8  dsb      sy
+    242204ac  ldr      r0, [pc, #0x55c]
+    242204b0  mov      r1, #0
+    242204b4  mov      r2, #0x10
+    242204b8  str      r1, [r0], #4
+    242204bc  subs     r2, r2, #1
+    242204c0  bne      #0x242204b8
+    242204c4  sub      r7, pc, #0x174
+    242204c8  mov      r6, #0
+    242204cc  ldr      r0, [pc, #0x540]
+    242204d0  mov      r1, #0
+    242204d4  str      r1, [r0]
+    242204d8  ldr      ip, [r7], #4
+    242204dc  cmp      ip, #0
+    242204e0  beq      #0x242206c0
+    242204e4  mov      r0, #0x40000000
+    242204e8  ldr      r1, [pc, #0x528]
+    242204ec  mcr      p15, #0, r0, c7, c14, #1
+    242204f0  add      r0, r0, #0x40
+    242204f4  cmp      r0, r1
+    242204f8  blo      #0x242204ec
+    242204fc  dsb      sy
+    24220500  mov      r0, #0x40000000
+    24220504  mov      r1, ip
+    24220508  mov      r2, #0x1000
+    2422050c  ldr      r4, [pc, #0x508]
+    24220510  push     {r3, ip}
+    24220514  blx      r4
+    24220518  pop      {r3, ip}
+    2422051c  push     {r0, ip}
+    24220520  b        #0x2422055c
+    24220524  svcmi    #0x4f424b
+    24220528  .word     73203a54
+    2422052c  rsbshs   r6, r4, ip, ror #30
+    24220530  .word     73207461
+    24220534  svcvs    #0x746365
+    24220538  strtvs   r2, [r5], #-0x72
+    2422053c  ldmdavs  r4!, {r1, r3, r4, r5, sp} ^
+    24220540  ldrbvs   r2, [r2, #-0x65]!
+    24220544  rsbvc    r6, r5, #0x61000000
+    24220548  ldrbtvc  r7, [r5], #-0x20
+    2422054c  rsbhs    r2, r4, r0, lsr #10
+    24220550  strbtvc  r6, [r3], #-0x573
+    24220554  beq      #0x25efcf18
+    24220558  andge    r0, r0, r0
+    2422055c  mov      r2, r0
+    24220560  mov      r1, ip
+    24220564  sub      r0, pc, #0x48
+    24220568  ldr      r4, [pc, #0x474]
+    2422056c  blx      r4
+    24220570  b        #0x242205ac
+    24220574  svcmi    #0x4f424b
+    24220578  stmdbvs  r0!, {r2, r4, r6, sb, fp, ip, sp}
+    2422057c  stmdavs  r0!, {r2, r4, r5, r6, r8, sb, ip, sp, lr}
+    24220580  strbvs   r6, [r4, #-0x165]!
+    24220584  rsbshs   r2, r3, r2, ror r7
+    24220588  ldrbtvs  r6, [r2], #-0xf77
+    2422058c  ldchs    p0, c2, [r0], #-0x1cc
+    24220590  .word     61203120
+    24220594  strtlo   r6, [r0], #-0x46e
+    24220598  eorlo    r2, r5, sl, lsr r0
+    2422059c  strhs    r7, [r0, #-0x838]!
+    242205a0  rsbshs   r3, r8, r0, lsr r8
+    242205a4  ldmdavc  r8!, {r0, r2, r5, ip, sp}
+    242205a8  andeq    r0, r0, sl
+    242205ac  mov      r1, #0x40000000
+    242205b0  ldr      r2, [r1, #4]
+    242205b4  ldr      r3, [r1, #0x10]
+    242205b8  ldr      r1, [r1]
+    242205bc  sub      r0, pc, #0x50
+    242205c0  blx      r4
+    242205c4  pop      {r1, ip}
+    242205c8  cmp      r1, #8
+    242205cc  bne      #0x242204d8
+    242205d0  mov      r0, #0x40000000
+    242205d4  mov      lr, pc
+    242205d8  b        #0x24220cd8
+    242205dc  cmp      r0, #1
+    242205e0  beq      #0x24220644
+    242205e4  push     {r0, ip}
+    242205e8  b        #0x24220628
+    242205ec  svcmi    #0x4f424b
+    242205f0  .word     73203a54
+    242205f4  rsbshs   r6, r4, ip, ror #30
+    242205f8  .word     73207461
+    242205fc  svcvs    #0x746365
+    24220600  strtvs   r2, [r5], #-0x72
+    24220604  ldmdavs  r4!, {r1, r3, r4, r5, sp} ^
+    24220608  strbvs   r2, [r8, #-0x65]!
+    2422060c  rsbvc    r6, r5, #0x61000000
+    24220610  rsbshs   r6, r3, r0, lsr #18
+    24220614  strbvc   r6, [r6, #-0x572]!
+    24220618  stclhs   p5, c6, [r4], #-0x1cc
+    2422061c  .word     61657220
+    24220620  rsbhs    r6, lr, r3, ror pc
+    24220624  andeq    r7, sl, r5, lsr #16
+    24220628  mov      r2, r0
+    2422062c  mov      r1, ip
+    24220630  sub      r0, pc, #0x4c
+    24220634  ldr      r4, [pc, #0x3a8]
+    24220638  blx      r4
+    2422063c  pop      {r0, ip}
+    24220640  b        #0x242204d8
+    24220644  mov      r0, #0x40000000
+    24220648  ldr      r1, [r0, #8]
+    2422064c  cmp      r6, #0
+    24220650  bne      #0x2422066c
+    24220654  ldr      sb, [pc, #0x3bc]
+    24220658  mov      r3, ip
+    2422065c  mov      r6, ip
+    24220660  mov      lr, pc
+    24220664  b        #0x24220aac
+    24220668  b        #0x242204d8
+    2422066c  ldr      sb, [pc, #0x3ac]
+    24220670  ldr      sb, [sb]
+    24220674  cmp      r1, sb
+    24220678  bls      #0x242206ac
+    2422067c  ldr      r0, [pc, #0x394]
+    24220680  ldr      sb, [pc, #0x39c]
+    24220684  mov      r3, r6
+    24220688  mov      lr, pc
+    2422068c  b        #0x24220aac
+    24220690  mov      r0, #0x40000000
+    24220694  ldr      sb, [pc, #0x37c]
+    24220698  mov      r3, ip
+    2422069c  mov      r6, ip
+    242206a0  mov      lr, pc
+    242206a4  b        #0x24220aac
+    242206a8  b        #0x242204d8
+    242206ac  ldr      sb, [pc, #0x370]
+    242206b0  mov      r3, ip
+    242206b4  mov      lr, pc
+    242206b8  b        #0x24220aac
+    242206bc  b        #0x242204d8
+    242206c0  cmp      r6, #0
+    242206c4  bne      #0x2422070c
+    242206c8  b        #0x24220704
+    242206cc  svcmi    #0x4f424b
+    242206d0  .word     6e203a54
+    242206d4  cmnvs    r6, pc, rrx
+    242206d8  rsbhs    r6, r4, ip, ror #18
+    242206dc  cdpvs    p5, #7, c6, c2, c11, #3
+    242206e0  stmdbvs  r0!, {r0, r2, r5, r6, sl, fp, sp, lr}
+    242206e4  .word     4143206e
+    242206e8  blo      #0x253727fc
+    242206ec  eormi    r5, sp, #32, #6
+    242206f0  ldrbhs   r6, [r4, -pc, ror #30]!
+    242206f4  strbvs   r2, [fp, #-0x73]!
+    242206f8  stclvs   p14, c6, [r5], #-0x1c8
+    242206fc  svcvs    #0x6f6220
+    24220700  andeq    r7, sl, r4, ror r3
+    24220704  sub      r0, pc, #0x40
+    24220708  b        #0x24220950
+    2422070c  ldr      ip, [pc, #0x304]
+    24220710  mov      lr, pc
+    24220714  b        #0x24220b3c
+    24220718  cmp      r0, #1
+    2422071c  beq      #0x24220744
+    24220720  ldr      r1, [pc, #0x2ec]
+    24220724  ldr      r1, [r1]
+    24220728  cmp      r1, #0
+    2422072c  beq      #0x24220864
+    24220730  ldr      ip, [pc, #0x2ec]
+    24220734  mov      lr, pc
+    24220738  b        #0x24220b3c
+    2422073c  cmp      r0, #1
+    24220740  bne      #0x24220864
+    24220744  ldr      sl, [ip, #0x38]
+    24220748  ldr      fp, [ip, #8]
+    2422074c  ldr      r3, [ip, #0x10]
+    24220750  ldr      r4, [pc, #0x28c]
+    24220754  add      r0, pc, #0x64
+    24220758  mov      r1, sl
+    2422075c  mov      r2, fp
+    24220760  push     {r3, ip}
+    24220764  blx      r4
+    24220768  pop      {r3, ip}
+    2422076c  ldr      r1, [ip, #0x14]
+    24220770  ldr      r2, [ip, #0x18]
+    24220774  ldr      r3, [ip, #0x1c]
+    24220778  add      r0, pc, #0x80
+    2422077c  push     {r3, ip}
+    24220780  blx      r4
+    24220784  pop      {r3, ip}
+    24220788  ldr      r0, [pc, #0x280]
+    2422078c  mov      r1, ip
+    24220790  mov      r2, #0xf
+    24220794  ldr      r3, [r1], #4
+    24220798  str      r3, [r0], #4
+    2422079c  subs     r2, r2, #1
+    242207a0  bne      #0x24220794
+    242207a4  ldr      r3, [pc, #0x27c]
+    242207a8  str      r3, [r0]
+    242207ac  ldr      r0, [pc, #0x25c]
+    242207b0  add      r1, r0, #0x40
+    242207b4  mov      lr, pc
+    242207b8  b        #0x24220b24
+    242207bc  b        #0x242208c0
+    242207c0  svcmi    #0x4f424b
+    242207c4  .word     73203a54
+    242207c8  rsbshs   r6, r4, ip, ror #30
+    242207cc  .word     73207461
+    242207d0  svcvs    #0x746365
+    242207d4  strtvs   r2, [r5], #-0x72
+    242207d8  strbvs   r2, [r7, #-0x2c]!
+    242207dc  cmnvs    r2, lr, ror #10
+    242207e0  mcrvs    p9, #3, r6, c15, c4, #3
+    242207e4  blo      #0x25b29c6c
+    242207e8  strbvs   r7, [r8, #-0x420]!
+    242207ec  .word     616d6920
+    242207f0  stmdbvs  r0!, {r0, r1, r2, r5, r6, r8, sl, sp, lr}
+    242207f4  strtvs   r2, [r5], #-0x73
+    242207f8  ldrbtvc  r6, [sb], #-0x220
+    242207fc  andeq    r7, sl, r5, ror #6
+    24220800  svcmi    #0x4f424b
+    24220804  stmdbvs  r0!, {r2, r4, r6, sb, fp, ip, sp}
+    24220808  strbvs   r6, [r7, #-0x16d]!
+    2422080c  rsbshs   r6, r4, r0, lsr #2
+    24220810  ldmdavc  r8!, {r0, r2, r5, ip, sp}
+    24220814  strbvs   r2, [r4, #-0x2c]!
+    24220818  strbvs   r6, [r3, #-0x976]!
+    2422081c  ldrbvs   r7, [r2, #-0x420]!
+    24220820  strtvs   r2, [r5], #-0x65
+    24220824  ldrbtvc  r6, [sb], #-0x220
+    24220828  .word     61207365
+    2422082c  eorlo    r2, r5, r4, ror r0
+    24220830  eorshs   r7, sl, r8, lsr r8
+    24220834  ldmdavs  r4!, {r1, r5, r6, r8, sb, sl, fp, sp, lr} ^
+    24220838  .word     61657220
+    2422083c  ldmdavs  r7!, {r2, r5, r6, sp} ^
+    24220840  rsbhs    r6, r5, pc, ror #24
+    24220844  rsbhs    r6, r4, r1, ror #28
+    24220848  ldmdavs  r3!, {r3, r5, r6, r8, sp, lr} ^
+    2422084c  .word     61206465
+    24220850  ldmdavs  r4!, {r0, r1, r4, r5, r6, sp} ^
+    24220854  strbvs   r2, [r8, #-0x65]!
+    24220858  rsbvc    r6, r5, #0x61000000
+    2422085c  stmdbvc  r1!, {r5, r8, sb, ip, sp, lr} ^
+    24220860  andeq    r0, r0, r3, ror sl
+    24220864  b        #0x242208b8
+    24220868  svcmi    #0x4f424b
+    2422086c  strtvc   r3, [r0], #-0xa54
+    24220870  blvs     #0x24a39e18
+    24220874  strbvs   r7, [lr, #-0x265]!
+    24220878  cdpvs    p0, #6, c2, c9, c12, #3
+    2422087c  movtmi   r4, #0x1320
+    24220880  stmdbvs  r0!, {r3, r6, r8, sl, lr}
+    24220884  svcvs    #0x6e2073
+    24220888  .word     73612074
+    2422088c  cmnvc    r4, #32, #18
+    24220890  .word     61656820
+    24220894  rsbshs   r6, r2, r4, ror #10
+    24220898  cmnvc    sb, #0xc000001c
+    2422089c  ldclhs   p0, c2, [r3, #-0xe8]
+    242208a0  strbtvc  r6, [pc], #-0xf42
+    242208a4  blvs     #0x24a3d548
+    242208a8  strbvs   r7, [lr, #-0x265]!
+    242208ac  svcvs    #0x62206c
+    242208b0  beq      #0x25efda74
+    242208b4  andge    r0, r0, r0
+    242208b8  sub      r0, pc, #0x58
+    242208bc  b        #0x24220950
+    242208c0  ldr      r4, [pc, #0x164]
+    242208c4  ldr      r5, [pc, #0x164]
+    242208c8  mcr      p15, #0, r4, c7, c10, #1
+    242208cc  add      r4, r4, #0x40
+    242208d0  cmp      r4, r5
+    242208d4  blo      #0x242208c8
+    242208d8  dsb      sy
+    242208dc  mcr      p15, #0, r4, c7, c5, #0
+    242208e0  dsb      sy
+    242208e4  isb      sy
+    242208e8  ldr      r0, [pc, #0x144]
+    242208ec  ldr      r1, [pc, #0x144]
+    242208f0  mov      r2, #0x800
+    242208f4  mov      r3, #1
+    242208f8  smc      #0
+    242208fc  b        #0x24220948
+    24220900  svcmi    #0x4f424b
+    24220904  strtvc   r3, [r0], #-0xa54
+    24220908  .word     53206568
+    2422090c  eorvc    r4, r0, #0x34000001
+    24220910  rsbsvc   r7, r5, #0x65000000
+    24220914  rsbhs    r6, r4, lr, ror #10
+    24220918  .word     41206f74
+    2422091c  eorslo   r4, r3, #0x1480
+    24220920  cdpvs    p8, #7, c2, c5, c0, #1
+    24220924  ldrbvs   r7, [r0, #-0x865]!
+    24220928  strbtvs  r7, [r5], #-0x463
+    2422092c  .word     53203a29
+    24220930  svcvs    #0x6f422d
+    24220934  rsbshs   r2, r3, r4, ror r7
+    24220938  cdpvs    p5, #7, c6, c2, c11, #3
+    2422093c  eorvs    r6, r0, #0x6500
+    24220940  cmnvc    r4, #0x1bc
+    24220944  andeq    r0, r0, sl
+    24220948  sub      r0, pc, #0x50
+    2422094c  b        #0x24220950
+    24220950  ldr      r4, [pc, #0x8c]
+    24220954  blx      r4
+    24220958  ldr      r5, [pc, #0x94]
+    2422095c  mrc      p15, #0, r4, c2, c0, #0
+    24220960  and      r4, r4, r5
+    24220964  add      r4, r4, #0x400
+    24220968  add      r4, r4, #0x14
+    2422096c  ldr      r4, [r4]
+    24220970  tst      r4, #3
+    24220974  beq      #0x242209a8
+    24220978  ldr      r0, [pc, #0x7c]
+    2422097c  ldr      r1, [r0]
+    24220980  orr      r1, r1, #0x1000000
+    24220984  orr      r1, r1, #0x800000
+    24220988  str      r1, [r0]
+    2422098c  ldr      r0, [pc, #0x6c]
+    24220990  ldr      r1, [r0]
+    24220994  orr      r1, r1, #0x1000000
+    24220998  str      r1, [r0]
+    2422099c  ldr      r0, [pc, #0x68]
+    242209a0  mcr      p15, #0, r0, c7, c14, #1
+    242209a4  dsb      sy
+    242209a8  ldr      r0, [pc, #0x38]
+    242209ac  mov      r1, #0x80000
+    242209b0  str      r1, [r0]
+    242209b4  mov      r1, #1
+    242209b8  strb     r1, [r0, #4]
+    242209bc  mov      r1, #0
+    242209c0  str      r1, [r0, #8]
+    242209c4  ldr      r1, [pc, #0x20]
+    242209c8  str      r1, [r0, #0xc]
+    242209cc  ldr      r0, [pc, #0x1c]
+    242209d0  ldr      r1, [pc, #0x10]
+    242209d4  str      r1, [r0, #0xc]
+    242209d8  ldr      r5, [pc, #0x5c]
+    242209dc  ldr      r6, [r5, #0x28]
+    242209e0  ldr      pc, [pc, #0x58]
+    242209e4  mvnhs    r5, #72, #16
+    242209e8  ldrvs    r0, [r0, r0]!
+    242209ec  .word     23ecd048
+    242209f0  ldrbths  r0, [r0], #0
+    242209f4  .word     ffffc000
+    242209f8  andne    r0, r4, r0, lsl #18
+    242209fc  subsne   r0, ip, r8, lsl #8
+    24220a00  subsne   r0, ip, ip, lsl #8
+    24220a04  andne    r0, r2, r4
+    24220a08  andne    r0, r2, r0
+    24220a0c  subsne   r0, ip, r0, lsl #8
+    24220a10  andmi    r3, r0, r0
+    24220a14  andmi    r2, r0, r8, lsr r0
+    24220a18  andmi    r1, r0, r0
+    24220a1c  .word     23e17850
+    24220a20  andmi    r1, r0, r8
+    24220a24  andmi    r2, r0, r0
+    24220a28  subpl    r3, ip, #84, #16
+    24220a2c  strths   r0, [r2], #-0
+    24220a30  strths   r0, [r0], -r0
+    24220a34  andhi    r0, r0, #0, #8
+    24220a38  strths   r2, [r2], #-0
+    24220a3c  .word     23e8c00c
+    24220a40  mvnhs    r6, #4, #20
+    24220a44  rsb      r1, r1, r0
+    24220a48  cmp      r1, r0
+    24220a4c  movhi    r1, #0
+    24220a50  cmp      r0, r1
+    24220a54  bls      #0x24220aa4
+    24220a58  sub      r0, r0, #1
+    24220a5c  and      ip, r0, r7
+    24220a60  add      ip, ip, r8
+    24220a64  ldrb     ip, [ip]
+    24220a68  ldrb     sl, [r2]
+    24220a6c  cmp      ip, sl
+    24220a70  bne      #0x24220a50
+    24220a74  mov      sb, #1
+    24220a78  cmp      sb, r3
+    24220a7c  bhs      #0x24220aa8
+    24220a80  add      ip, r0, sb
+    24220a84  and      ip, ip, r7
+    24220a88  add      ip, ip, r8
+    24220a8c  ldrb     ip, [ip]
+    24220a90  ldrb     sl, [r2, sb]
+    24220a94  cmp      ip, sl
+    24220a98  bne      #0x24220a50
+    24220a9c  add      sb, sb, #1
+    24220aa0  b        #0x24220a78
+    24220aa4  mov      r0, #0
+    24220aa8  bx       lr
+    24220aac  mov      r2, #0xe
+    24220ab0  ldr      r1, [r0], #4
+    24220ab4  str      r1, [sb], #4
+    24220ab8  subs     r2, r2, #1
+    24220abc  bne      #0x24220ab0
+    24220ac0  str      r3, [sb]
+    24220ac4  bx       lr
+    24220ac8  push     {r4, lr}
+    24220acc  mov      r0, r6
+    24220ad0  mov      r1, r7
+    24220ad4  mov      r2, r8
+    24220ad8  cmp      r2, #0x400000
+    24220adc  bls      #0x24220ae4
+    24220ae0  mov      r2, #0x400000
+    24220ae4  mov      sb, r2
+    24220ae8  ldr      r4, [pc, #0x2d8]
+    24220aec  push     {r3, ip}
+    24220af0  blx      r4
+    24220af4  pop      {r3, ip}
+    24220af8  lsr      r2, sb, #9
+    24220afc  cmp      r0, r2
+    24220b00  movne    r0, #0
+    24220b04  popne    {r4, pc}
+    24220b08  add      r6, r6, sb
+    24220b0c  add      r7, r7, r2
+    24220b10  sub      r8, r8, sb
+    24220b14  cmp      r8, #0
+    24220b18  bne      #0x24220acc
+    24220b1c  mov      r0, #1
+    24220b20  pop      {r4, pc}
+    24220b24  mcr      p15, #0, r0, c7, c14, #1
+    24220b28  add      r0, r0, #0x40
+    24220b2c  cmp      r0, r1
+    24220b30  blo      #0x24220b24
+    24220b34  dsb      sy
+    24220b38  bx       lr
+    24220b3c  push     {r4, lr}
+    24220b40  ldr      r6, [ip, #0x14]
+    24220b44  ldr      r8, [ip, #0x10]
+    24220b48  ldr      r7, [ip, #0x38]
+    24220b4c  add      r7, r7, #8
+    24220b50  mov      lr, pc
+    24220b54  b        #0x24220ac8
+    24220b58  cmp      r0, #1
+    24220b5c  bne      #0x24220c0c
+    24220b60  ldr      r6, [ip, #0x1c]
+    24220b64  ldr      r8, [ip, #0x18]
+    24220b68  ldr      r7, [ip, #0x38]
+    24220b6c  add      r7, r7, #8
+    24220b70  ldr      r0, [ip, #0x10]
+    24220b74  add      r7, r7, r0, lsr #9
+    24220b78  mov      lr, pc
+    24220b7c  b        #0x24220ac8
+    24220b80  cmp      r0, #1
+    24220b84  bne      #0x24220c0c
+    24220b88  ldr      r0, [ip, #0x14]
+    24220b8c  ldr      r1, [ip, #0x10]
+    24220b90  add      r1, r0, r1
+    24220b94  mov      lr, pc
+    24220b98  b        #0x24220b24
+    24220b9c  ldr      r0, [ip, #0x1c]
+    24220ba0  ldr      r1, [ip, #0x18]
+    24220ba4  add      r1, r0, r1
+    24220ba8  mov      lr, pc
+    24220bac  b        #0x24220b24
+    24220bb0  ldr      r0, [ip, #0x14]
+    24220bb4  ldr      r1, [ip, #0x10]
+    24220bb8  ldr      r2, [pc, #0x20c]
+    24220bbc  ldr      r3, [pc, #0x20c]
+    24220bc0  mov      lr, pc
+    24220bc4  b        #0x24220c10
+    24220bc8  ldr      sb, [ip, #0x20]
+    24220bcc  ldr      sl, [ip, #0x24]
+    24220bd0  cmp      r2, sb
+    24220bd4  cmpeq    r3, sl
+    24220bd8  bne      #0x24220c0c
+    24220bdc  ldr      r0, [ip, #0x1c]
+    24220be0  ldr      r1, [ip, #0x18]
+    24220be4  ldr      r2, [pc, #0x1e0]
+    24220be8  ldr      r3, [pc, #0x1e0]
+    24220bec  mov      lr, pc
+    24220bf0  b        #0x24220c10
+    24220bf4  ldr      sb, [ip, #0x28]
+    24220bf8  ldr      sl, [ip, #0x2c]
+    24220bfc  cmp      r2, sb
+    24220c00  cmpeq    r3, sl
+    24220c04  bne      #0x24220c0c
+    24220c08  mov      r0, #1
+    24220c0c  pop      {r4, pc}
+    24220c10  movw     r5, #0x1b3
+    24220c14  cmp      r1, #4
+    24220c18  blo      #0x24220ca8
+    24220c1c  ldrb     r8, [r0]
+    24220c20  eor      r2, r2, r8
+    24220c24  umull    sb, sl, r2, r5
+    24220c28  umull    fp, r8, r3, r5
+    24220c2c  lsl      r8, r2, #8
+    24220c30  add      sl, sl, fp
+    24220c34  add      r3, sl, r8
+    24220c38  mov      r2, sb
+    24220c3c  ldrb     r8, [r0, #1]
+    24220c40  eor      r2, r2, r8
+    24220c44  umull    sb, sl, r2, r5
+    24220c48  umull    fp, r8, r3, r5
+    24220c4c  lsl      r8, r2, #8
+    24220c50  add      sl, sl, fp
+    24220c54  add      r3, sl, r8
+    24220c58  mov      r2, sb
+    24220c5c  ldrb     r8, [r0, #2]
+    24220c60  eor      r2, r2, r8
+    24220c64  umull    sb, sl, r2, r5
+    24220c68  umull    fp, r8, r3, r5
+    24220c6c  lsl      r8, r2, #8
+    24220c70  add      sl, sl, fp
+    24220c74  add      r3, sl, r8
+    24220c78  mov      r2, sb
+    24220c7c  ldrb     r8, [r0, #3]
+    24220c80  eor      r2, r2, r8
+    24220c84  umull    sb, sl, r2, r5
+    24220c88  umull    fp, r8, r3, r5
+    24220c8c  lsl      r8, r2, #8
+    24220c90  add      sl, sl, fp
+    24220c94  add      r3, sl, r8
+    24220c98  mov      r2, sb
+    24220c9c  add      r0, r0, #4
+    24220ca0  sub      r1, r1, #4
+    24220ca4  b        #0x24220c14
+    24220ca8  subs     r1, r1, #1
+    24220cac  blo      #0x24220cd4
+    24220cb0  ldrb     r8, [r0], #1
+    24220cb4  eor      r2, r2, r8
+    24220cb8  umull    sb, sl, r2, r5
+    24220cbc  umull    fp, r8, r3, r5
+    24220cc0  lsl      r8, r2, #8
+    24220cc4  add      sl, sl, fp
+    24220cc8  add      r3, sl, r8
+    24220ccc  mov      r2, sb
+    24220cd0  b        #0x24220ca8
+    24220cd4  bx       lr
+    24220cd8  push     {r4, lr}
+    24220cdc  ldr      r1, [r0]
+    24220ce0  ldr      r2, [pc, #0xec]
+    24220ce4  cmp      r1, r2
+    24220ce8  movwne   r0, #0x101
+    24220cec  popne    {r4, pc}
+    24220cf0  ldr      r1, [r0, #4]
+    24220cf4  cmp      r1, #1
+    24220cf8  movwne   r0, #0x102
+    24220cfc  popne    {r4, pc}
+    24220d00  ldr      r1, [r0, #0x10]
+    24220d04  cmp      r1, #0
+    24220d08  beq      #0x24220d18
+    24220d0c  lsls     r2, r1, #0x17
+    24220d10  bne      #0x24220d18
+    24220d14  b        #0x24220d20
+    24220d18  movw     r0, #0x103
+    24220d1c  pop      {r4, pc}
+    24220d20  ldr      r2, [r0, #0x18]
+    24220d24  cmp      r2, #0
+    24220d28  beq      #0x24220d38
+    24220d2c  lsls     r3, r2, #0x17
+    24220d30  bne      #0x24220d38
+    24220d34  b        #0x24220d40
+    24220d38  mov      r0, #0x104
+    24220d3c  pop      {r4, pc}
+    24220d40  add      r1, r1, r2
+    24220d44  add      r1, r1, #0x1000
+    24220d48  mov      r2, #0x4000000
+    24220d4c  cmp      r1, r2
+    24220d50  movwhi   r0, #0x105
+    24220d54  pophi    {r4, pc}
+    24220d58  ldr      r1, [r0, #0x14]
+    24220d5c  mov      r2, #0x42000000
+    24220d60  cmp      r1, r2
+    24220d64  movwne   r0, #0x106
+    24220d68  popne    {r4, pc}
+    24220d6c  ldr      r1, [r0, #0x1c]
+    24220d70  mov      r2, #0x5f000000
+    24220d74  cmp      r1, r2
+    24220d78  movwne   r0, #0x107
+    24220d7c  popne    {r4, pc}
+    24220d80  ldr      r1, [r0, #8]
+    24220d84  cmp      r1, #0
+    24220d88  moveq    r0, #0x108
+    24220d8c  popeq    {r4, pc}
+    24220d90  mov      r1, #0x30
+    24220d94  ldr      r2, [pc, #0x30]
+    24220d98  ldr      r3, [pc, #0x30]
+    24220d9c  mov      lr, pc
+    24220da0  b        #0x24220c10
+    24220da4  mov      r0, #0x40000000
+    24220da8  ldr      sb, [r0, #0x30]
+    24220dac  ldr      sl, [r0, #0x34]
+    24220db0  cmp      r2, sb
+    24220db4  cmpeq    r3, sl
+    24220db8  movwne   r0, #0x109
+    24220dbc  popne    {r4, pc}
+    24220dc0  mov      r0, #1
+    24220dc4  pop      {r4, pc}
+    24220dc8  .word     23e17850
+    24220dcc  strthi   r2, [r2], #-0x325
+    24220dd0  blgt     #0x23ec8168
+    24220dd4  qdaddlo  r3, r4, ip
+    string in the code: b'KBOOT: try\x00\x00KBOOT: up\x00\x00\x00KBOOT: fallback for this boot: an atte'
+stage 2 (stage2-kboot-t815.bin, 14044 bytes) at file offset 0x24000 = 0x24224000
+note: stock PARAM is 1157120 bytes (< 8388608 partition size); zero-padding to 8388608 bytes (on tablet, write only the first 7340032 bytes or rebuild from mmcblk0p8)
+logo 310x13501, stride 932: 115874 bytes of JPEG, file 161792 bytes (316 sectors); B0 at row 13500 + 912 (block 1687,38); F 0x24220000 = {size 0xffcac208, free, 0, 0x24220100}
+S-Boot's decoder (326,327,211 instructions): image 310x13501, stride 932, bytes at 0x24f00000: 00 00 00 00 00 00 00 00 00 00 01 00 00 00 22 24 | spill 24 24 00 00 00 00 00 00
+    B0 = {size 0x00000000, free byte 0x00, prev 0x00010000, next 0x24220000}
+    non-zero bytes above B0's header: 2, last at +17
+    the heap head is the one the loader is forged for; the 64 bytes after the last row are as before the decode
+    [0x23ecc008] = 0x00000200   size
+    [0x23ecc00c] = 0x00000000   flag
+    [0x23ecc010] = 0x24220000   prev
+    [0x23ecc014] = 0x24220100   next  <- the saved return address of 0x23e17b68
+    [0x24220108] = 0x23ecc008   next->prev
+    [0x2422000c] = 0x23ecc008   block.next
+    [0x24220000] = 0xffcabff8   block.size
+/home/antigravity/bunnyloader-t810/t815/loader/out/kboot-t815.param: 8388608 bytes, sha256 6867df4dc2bb0b7d754b9654d6a40fba269f8ff1a0a7ccee78a306e26c7e58f9

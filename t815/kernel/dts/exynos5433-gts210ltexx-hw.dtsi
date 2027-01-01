@@ -1,0 +1,81 @@
+/*
+ * Samsung Galaxy Tab S2 9.7 LTE (SM-T815 / SM-T815N0, gts210ltexx)
+ * Combined hardware reference overlay for Linux 6.12 arm64.
+ *
+ * Merges:
+ *   - SM-T810 (gts210wifi): 9.7" ANA38401 2048x1536 landscape panel,
+ *     5870 mAh battery / 4350 mV float voltage / 48-pt NTC thermistor table,
+ *     Synaptics RMI4 touch, TC300K touchkeys, hall sensors, BCM4358 Wi-Fi/BT,
+ *     LSM6DS3 + YAS537 orientations.
+ *   - SM-T715 (gts28ltexx): Shannon LTE modem (SEC_MODEM_V1 over MIPI-LLI/SPI4),
+ *     CM36652 RGB/proximity sensor at 0x60 (NOT CS5032), and WM1814 AIF2
+ *     baseband voice routing.
+ *
+ * IMPORTANT: Before enabling modem_v1 or changing charging limits on physical
+ * SM-T815/SM-T815N0 hardware, extract exact cp-shmem / cp-guard reserved-memory
+ * ranges, exact I2C bus/GPIO pins for cm36652@60, and exact 48-point NTC
+ * thermistor table entries from the unit's stock boot.img DTB.
+ */
+
+/ {
+	model = "Samsung Galaxy Tab S2 9.7 LTE (SM-T815 / gts210ltexx)";
+	compatible = "samsung,gts210ltexx", "samsung,exynos5433";
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/*
+		 * Shannon LTE CP RAM carveouts (cp-shmem / cp-guard):
+		 * Exact base addresses and sizes MUST be read from the stock
+		 * SM-T815 boot.img DTB before enabling CONFIG_SEC_MODEM_V1.
+		 * Keep S-Boot / loader regions clear:
+		 *   - 0x23DE2000..0x241B0000: S-Boot code/data/BSS
+		 *   - 0x24200000..0x25100000: file/decode/heap buffers
+		 *   - 0x25FFFFF8..0x26200000: sec_log ring
+		 *   - 0x40003000..0x40003040: T8LR handoff record
+		 *   - 0x42000000..0x46000000: kernel Image load window
+		 *   - 0x5F000000..0x5F100000: DTB load window
+		 *   - 0x67000000..0x67C00000: 2048x1536 XRGB8888 framebuffer
+		 *   - 0x90000000..0x90020000: EL2 page tables and stack
+		 */
+	};
+
+	gts210ltexx_panel_spec {
+		/* Reference parameters carried from SM-T810 T810XXS2DTK2 DTB (ana38401_qxga) */
+		panel-name = "ana38401_qxga";
+		native-resolution = <2048 1536>;
+		physical-size-mm = <197 147>;
+		dsi-hs-clk-mhz = <896>;
+		mic-enabled;
+		h-porch = <1 1 1>;
+		v-porch = <15 1 1>;
+		/* GPIOs (verify against stock SM-T815 DTB): power gpf1-5, reset gpb0-4, TE gpf1-3, TCON_RDY gpf1-6, TCON_INT gpf1-7 */
+	};
+
+	gts210ltexx_battery_spec {
+		/* Reference parameters carried from SM-T810 T810XXS2DTK2 DTB */
+		capacity-mah = <5870>;
+		float-voltage-mv = <4350>; /* SM5703 reg value 0x10fe */
+		thermistor-adc-channel = <2>;
+		thermistor-table-points = <48>;
+		/* Do not charge with unverified thermistor curve on physical SM-T815 */
+	};
+
+	gts210ltexx_als_spec {
+		/* SM-T715 LTE sensor: Capella CM36652 @ 0x60 (NOT Dyna Image CS5032 @ 0x1c) */
+		compatible-driver = "capella,cm36652";
+		i2c-addr = <0x60>;
+		status = "okay";
+	};
+
+	gts210ltexx_modem_spec {
+		/* Shannon LTE modem hooks (RADIO / m9kefs1-3 never written by loader/tools) */
+		driver = "modem_v1";
+		audio-dai = "gts210-modem";
+		codec-link = "wm1814-aif2";
+		transport = "mipi-lli+spi4";
+		status = "disabled"; /* enable only after cp-shmem/cp-guard verified from stock DTB */
+	};
+};

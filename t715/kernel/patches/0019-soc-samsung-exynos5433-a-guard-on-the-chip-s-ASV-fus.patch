@@ -1,0 +1,1314 @@
+From 4c339c7f28b8101c5a02b2dfbd5b3feb73997325 Mon Sep 17 00:00:00 2001
+From: elkir0 <elkir0@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 12:00:00 +0000
+Subject: [PATCH] soc: samsung: exynos5433: a guard on the chip's ASV fuses
+
+The board's device tree carries the CPU and GPU voltages of one chip:
+ASV table version 8, group 1 in every domain. The stock kernel gives
+each chip its own voltages from its fuses; on a chip of another version
+or group some of the board's levels are below what it needs (a group 0
+chip of table v3 needs 12.5 mV more at every board frequency).
+
+exynos5433-atlas-asv now reads the five ASV fuse words at 0x10004000
+(a new "samsung,exynos5433-asv-fuses" node, arm64 board only) at
+core_initcall, before cpufreq-dt's platform device is made. On the
+reference values (fused, table version 8, every subgroup 1, no lock,
+EMA 3/3, no fused body bias, no A57 frequency limit, no unreadable
+word) nothing changes. Otherwise, or with exynos5433_asv.safe=1, it
+removes operating-points-v2 from the eight CPU nodes and the GPU node,
+so that nothing scales from the board's tables, and neither it nor
+exynos5433-g3d-abb writes a body bias or an EMA: the clusters stay at
+the bootloader's 1.2 GHz on that chip's own voltages, and the GPU at
+160 MHz on the rail's boot voltage.
+
+So that regulator probe changes no chip's boot voltage, BUCK2's range
+is 900-1175 mV and BUCK3's 875-1175 mV (the vendor's tables give
+900-1075 and 912.5-1175 mV at 1.2 GHz over their four versions and
+sixteen groups), and stage 1 caps BUCK2 at 1.075 V instead of
+1.0625 V. EXYNOS5433_G3D_ABB selects EXYNOS5433_ATLAS_ASV.
+
+The decision is in exynos5433-asv-guard.h; exynos5433-asv-guard-test.c
+checks it on the host against a second implementation of the rule,
+200,417 cases. The study it follows is ASV-STUDY.md, in the docs of
+the patches' repository.
+
+Tested on the reference tablet: reference values, ABB, EMA, cpufreq
+and GPU devfreq as before; with exynos5433_asv.safe=1, eight CPU
+tables and one GPU table removed, no cpufreq or devfreq, 1.2 GHz at
+1.0625 V and 1.1625 V, the GPU at 160 MHz.
+---
+ .../soc/samsung/exynos5433-asv-fuses.yaml     |  47 ++
+ .../exynos5433-gts28ltexx-cpufreq.dtsi        |  26 +-
+ .../dts/exynos/exynos5433-gts28ltexx-asv.dtsi |  37 ++
+ .../exynos/exynos5433-gts28ltexx-stage1.dtsi  |  16 +-
+ .../boot/dts/exynos/exynos5433-gts28ltexx.dts |   1 +
+ drivers/soc/samsung/Kconfig                   |  19 +
+ .../soc/samsung/exynos5433-asv-guard-test.c   | 466 ++++++++++++++++++
+ drivers/soc/samsung/exynos5433-asv-guard.h    | 158 ++++++
+ drivers/soc/samsung/exynos5433-asv.h          |  15 +
+ drivers/soc/samsung/exynos5433-atlas-asv.c    | 298 ++++++++++-
+ drivers/soc/samsung/exynos5433-g3d-abb.c      |  16 +
+ 11 files changed, 1085 insertions(+), 14 deletions(-)
+ create mode 100644 Documentation/devicetree/bindings/soc/samsung/exynos5433-asv-fuses.yaml
+ create mode 100644 arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-asv.dtsi
+ create mode 100644 drivers/soc/samsung/exynos5433-asv-guard-test.c
+ create mode 100644 drivers/soc/samsung/exynos5433-asv-guard.h
+ create mode 100644 drivers/soc/samsung/exynos5433-asv.h
+
+diff --git a/Documentation/devicetree/bindings/soc/samsung/exynos5433-asv-fuses.yaml b/Documentation/devicetree/bindings/soc/samsung/exynos5433-asv-fuses.yaml
+new file mode 100644
+index 000000000..e1dd0f219
+--- /dev/null
++++ b/Documentation/devicetree/bindings/soc/samsung/exynos5433-asv-fuses.yaml
+@@ -0,0 +1,47 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/soc/samsung/exynos5433-asv-fuses.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Samsung Exynos5433 ASV fuse words
++
++maintainers:
++  - elkir0 <elkir0@users.noreply.github.com>
++
++description: |
++  The Exynos5433 holds the Adaptive Supply Voltage (ASV) parameters of each
++  chip in a fuse block, readable at the SoC's ASV table base: the speed group
++  of every voltage domain, the voltage locks, the ASV table version, the A57
++  EMA fields and two flags.  The vendor kernel reads them to give each chip
++  its own operating voltages.
++
++  A board file carries the voltages of one chip.  On the Samsung SM-T715 the
++  Linux driver "exynos5433-atlas-asv" (drivers/soc/samsung/exynos5433-atlas-asv.c)
++  reads this block once, early at boot, and unless the chip is the one the
++  board's voltages were taken from, it keeps them from being used.  The block
++  is only read.  It does not contain the chip ID, which is at 0x10000000 in
++  its own node.
++
++properties:
++  compatible:
++    const: samsung,exynos5433-asv-fuses
++
++  reg:
++    maxItems: 1
++    description: |
++      The ASV table base and its size.  The size must cover the last word the
++      driver reads, at offset 0x3c: 0x40 bytes.
++
++required:
++  - compatible
++  - reg
++
++additionalProperties: false
++
++examples:
++  - |
++    asv-fuses@10004000 {
++        compatible = "samsung,exynos5433-asv-fuses";
++        reg = <0x10004000 0x40>;
++    };
+diff --git a/arch/arm/boot/dts/samsung/exynos5433-gts28ltexx-cpufreq.dtsi b/arch/arm/boot/dts/samsung/exynos5433-gts28ltexx-cpufreq.dtsi
+index 2528186a9..a2919519e 100644
+--- a/arch/arm/boot/dts/samsung/exynos5433-gts28ltexx-cpufreq.dtsi
++++ b/arch/arm/boot/dts/samsung/exynos5433-gts28ltexx-cpufreq.dtsi
+@@ -184,20 +184,32 @@ atlas-asv@11810000 {
+ };
+ 
+ /*
+- * The rails cannot leave this stage's range, whatever a table says
+- * (CPUFREQ.md section 2.3, "Rail limit"): each from its cluster's lowest
+- * level to its highest. Both ranges contain the voltage sboot leaves
+- * (B2OUT 0x6a, B3OUT 0x7a, P5), so the regulator core changes nothing at
+- * probe.
++ * The rails cannot leave the range set here, whatever a table says
++ * (CPUFREQ.md section 2.3, "Rail limit").
++ *
++ * The range of each rail holds two things and nothing more: the levels of
++ * its cluster's table above, and the voltage the bootloader may have left
++ * on it.  At probe the regulator core brings a boot voltage outside the
++ * range into it (drivers/regulator/core.c, machine_constraints_voltage()),
++ * and the bootloader sets these rails from each chip's own ASV fuses, not
++ * from this chip's: at 1.2 GHz the vendor's tables give BUCK2 900 000 uV to
++ * 1 075 000 uV and BUCK3 912 500 uV to 1 175 000 uV over their four table
++ * versions and sixteen groups.  With this chip's levels as the range, as it
++ * was, probe cut 12.5 mV off a group 0 chip's BUCK3 (1 175 000 uV against
++ * a maximum of 1 162 500) and lifted the BUCK2 of the faster groups (6 to
++ * 15 of version 0, 8 to 15 of the others), by up to 87.5 mV (ASV-STUDY.md,
++ * R2.4.3).  So probe changes nothing on any chip of those tables, and the
++ * top of each range stays where the table needs it.  A chip of a table
++ * version the vendor's kernel does not map is not covered by any range.
+  */
+ &buck2_reg {
+-	regulator-min-microvolt = <987500>;
++	regulator-min-microvolt = <900000>;
+ 	regulator-max-microvolt = <1175000>;
+ };
+ 
+ &buck3_reg {
+ 	regulator-min-microvolt = <875000>;
+-	regulator-max-microvolt = <1162500>;
++	regulator-max-microvolt = <1175000>;
+ };
+ 
+ /*
+diff --git a/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-asv.dtsi b/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-asv.dtsi
+new file mode 100644
+index 000000000..94374a5b9
+--- /dev/null
++++ b/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-asv.dtsi
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Samsung Galaxy Tab S2 8.0 LTE (SM-T715), 64-bit kernel: the ASV fuses.
++ *
++ * The board's CPU and GPU voltages (exynos5433-gts28ltexx-cpufreq.dtsi,
++ * -gpu.dtsi) are those of one chip: ASV table version 8, group 1 in every
++ * domain.  drivers/soc/samsung/exynos5433-atlas-asv.c reads the chip's own
++ * ASV fuses early at boot and, on any other chip, keeps the board's values
++ * from being used (ASV-STUDY.md, R2.4).  This node is where it reads them.
++ *
++ * The node covers the SoC's ASV table base, CHIPID_ASV_TBL_BASE of the
++ * vendor kernel (arch/arm/mach-exynos/asv-exynos5433_cal.c:30-38,
++ * mach/asv-exynos5_cal.h), which no other node of the board describes: the
++ * chip ID node stops at 0x100000ff.  It is 0x40 bytes, up to the last word
++ * the guard reads:
++ *
++ *   0x10004000  A57 and A53 speed groups, and their voltage locks
++ *   0x10004004  G3D (and MIF) speed groups, and their voltage locks
++ *   0x1000400C  table version, fused-group flag, the two A57 EMA fields
++ *   0x10004010  the fused body bias flag, bit 20
++ *   0x1000403C  the A57 maximum frequency limit, bit 21
++ *
++ * The words are read only, and only the decoded fields go to the log.  The
++ * chip ID itself, at 0x10000000, is not in this node and is never read by
++ * the guard.
++ *
++ * Compatible: "samsung,exynos5433-asv-fuses", the ASV table base of the
++ * Exynos5433.  reg: the base and its size.  The node has no driver of its
++ * own: it is looked up by compatible, once, at core_initcall level.
++ */
++
++&soc {
++	asv_fuses: asv-fuses@10004000 {
++		compatible = "samsung,exynos5433-asv-fuses";
++		reg = <0x10004000 0x40>;
++	};
++};
+diff --git a/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-stage1.dtsi b/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-stage1.dtsi
+index a2bcfb767..0ed1cda9a 100644
+--- a/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-stage1.dtsi
++++ b/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx-stage1.dtsi
+@@ -11,10 +11,16 @@
+  * exists at all.
+  *
+  * Two consequences, both handled here:
+- *  - BUCK2 (vdd_eagle) never needs more than the 1.2 GHz OPP's 1.0625 V: its
+- *    maximum is set to that, so that a wrong table could not raise the rail
+- *    (CPUFREQ.md 2.3, "test boards should set regulator-max-microvolt to the
+- *    highest OPP of the stage").
++ *  - BUCK2 (vdd_eagle) never needs more than the 1.2 GHz OPP's 1.0625 V on
++ *    this chip, but its maximum is 1.075 V, the highest voltage the vendor's
++ *    tables give any chip at 1.2 GHz (group 0 of table versions 1 to 3,
++ *    ASV-STUDY.md R2.4.3): the bootloader leaves the A57 at 1.2 GHz on that
++ *    chip's own voltage, and a lower maximum would cut it at regulator probe,
++ *    12.5 mV under what that chip needs, before the ASV guard's safe mode
++ *    could leave it alone (drivers/soc/samsung/exynos5433-atlas-asv.c).  A
++ *    wrong table can still not raise the rail more than 12.5 mV above this
++ *    stage's highest OPP (CPUFREQ.md 2.3, "test boards should set
++ *    regulator-max-microvolt to the highest OPP of the stage").
+  *  - The A57 cooling states of the board's maps are numbered for the 8-level
+  *    table (1.5 GHz = state 0 ... 800 MHz = state 7).  With 5 levels (1200,
+  *    1100, 1000, 900, 800 MHz = states 0 to 4) the maps are renumbered to the
+@@ -32,7 +38,7 @@ &cluster_a57_t715_opp_table {
+ };
+ 
+ &buck2_reg {
+-	regulator-max-microvolt = <1062500>;
++	regulator-max-microvolt = <1075000>;
+ };
+ 
+ &atlas0_thermal {
+diff --git a/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx.dts b/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx.dts
+index 3841590e6..0094f9c3a 100644
+--- a/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx.dts
++++ b/arch/arm64/boot/dts/exynos/exynos5433-gts28ltexx.dts
+@@ -16,3 +16,4 @@
+ #include "exynos5433-gts28ltexx-otg.dtsi"
+ #include "exynos5433-gts28ltexx-mfc.dtsi"
+ #include "exynos5433-gts28ltexx-als.dtsi"
++#include "exynos5433-gts28ltexx-asv.dtsi"
+diff --git a/drivers/soc/samsung/Kconfig b/drivers/soc/samsung/Kconfig
+index 0e1c8b227..c45685399 100644
+--- a/drivers/soc/samsung/Kconfig
++++ b/drivers/soc/samsung/Kconfig
+@@ -77,6 +77,7 @@ config EXYNOS5433_G3D_ABB
+ 	depends on ARCH_EXYNOS || COMPILE_TEST
+ 	depends on PM_GENERIC_DOMAINS && OF
+ 	select MFD_SYSCON
++	select EXYNOS5433_ATLAS_ASV
+ 	help
+ 	  Program the body bias of the Exynos5433 GPU block (PMU register
+ 	  BB_CON4) from the G3D power domain: a "samsung,exynos5433-g3d-abb"
+@@ -86,6 +87,10 @@ config EXYNOS5433_G3D_ABB
+ 	  bias the stock kernel uses only for an idle GPU.  Built in, so that
+ 	  it is bound before the GPU driver powers the domain up.
+ 
++	  The levels are those of one chip, so this driver writes nothing on
++	  any other chip: it asks the ASV guard of EXYNOS5433_ATLAS_ASV,
++	  which it selects.
++
+ config EXYNOS5433_ATLAS_ASV
+ 	bool "Exynos5433 A57 cluster body bias and SRAM EMA"
+ 	depends on ARCH_EXYNOS || COMPILE_TEST
+@@ -99,6 +104,20 @@ config EXYNOS5433_ATLAS_ASV
+ 	  bootloader's values, which on the Samsung SM-T715 are bypass and
+ 	  EMA 2 where the stock kernel uses level 8 and EMA 3.
+ 
++	  This option also holds a guard on the chip's ASV fuses.  A board
++	  file's CPU and GPU voltages are those of one chip (on the SM-T715:
++	  ASV table version 8, group 1), and below what a chip of another
++	  version or group needs.  A "samsung,exynos5433-asv-fuses" node
++	  gives the SoC's ASV table base; early at boot the guard reads it,
++	  and on any other chip, or if it cannot be read, it takes
++	  "operating-points-v2" from the CPU nodes and the GPU node, so that
++	  nothing scales from the board's tables, and this driver and the
++	  G3D body bias driver write nothing.  exynos5433_asv.safe=1 forces
++	  that for a test.
++
++	  A tree without the node is always in safe mode: a board that
++	  enables this option needs the node.
++
+ config EXYNOS_REGULATOR_COUPLER
+ 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
+ 	depends on ARCH_EXYNOS || COMPILE_TEST
+diff --git a/drivers/soc/samsung/exynos5433-asv-guard-test.c b/drivers/soc/samsung/exynos5433-asv-guard-test.c
+new file mode 100644
+index 000000000..448edab15
+--- /dev/null
++++ b/drivers/soc/samsung/exynos5433-asv-guard-test.c
+@@ -0,0 +1,466 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Host test of the Exynos5433 ASV guard's decision (exynos5433-asv-guard.h).
++ *
++ * It compiles the decision itself: the header is included, not copied.  The
++ * expected verdict comes from a second implementation of the study's rule
++ * (ASV-STUDY.md R2.4.2, strict choices), written here in another style:
++ * each word is turned into its binary text, every field is cut out of that
++ * text as a string, from a table of positions of its own, and no mask is
++ * shared with the header.
++ *
++ * Build and run, from the top of the tree, with the host's compiler:
++ *   cc -O2 -Wall -Wextra -o /tmp/asv-guard-test <this file>
++ *   /tmp/asv-guard-test
++ */
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "exynos5433-asv-guard.h"
++
++#define ARRAY_SIZE(a)	(sizeof(a) / sizeof((a)[0]))
++#define NWORDS		EXYNOS5433_ASV_NWORDS
++#define UNREADABLE	0xffffffffu
++
++static unsigned long n_cases, n_reference, n_safe;
++
++static void fail(const char *what, const u32 *w, int got, int want)
++{
++	int i;
++
++	printf("FAIL: %s\n      words:", what);
++	for (i = 0; i < NWORDS; i++)
++		printf(" 0x%08x", w[i]);
++	printf("\n      decision %d, expected %d\n", got, want);
++	exit(1);
++}
++
++/*
++ * Compare the decision with the expected verdict, count the case, and stop
++ * on the first difference.
++ */
++static void expect(const u32 *w, int want, const char *what)
++{
++	int got = exynos5433_asv_reference(w);
++
++	n_cases++;
++	if (got != want)
++		fail(what, w, got, want);
++	if (want)
++		n_reference++;
++	else
++		n_safe++;
++}
++
++/* ------------------------------------------------------------------ */
++/* The second implementation.                                         */
++/* ------------------------------------------------------------------ */
++
++/* Binary text of a word, most significant bit first: bit 31 at [0]. */
++static void to_bits(u32 w, char out[33])
++{
++	int i;
++
++	for (i = 0; i < 32; i++)
++		out[i] = (w & (1u << (31 - i))) ? '1' : '0';
++	out[32] = '\0';
++}
++
++/* One field of the rule, in the terms of the study's table (R2.4.1). */
++struct need {
++	int word;	/* 0: W_CPU, 1: W_G3D, 2: W_CFG, 3: W_ABB, 4: W_LIM */
++	int hi;		/* its highest bit: [26:24] is 26, 3 bits */
++	int n;		/* its width */
++	int want;	/* the one value that passes */
++};
++
++static const struct need needs[] = {
++	{ 2,  3,  4, 8 },	/* 0x1000400C [3:0]   table_ver   */
++	{ 2, 16,  1, 1 },	/* 0x1000400C [16]    group_fused */
++	{ 2, 26,  3, 3 },	/* 0x1000400C [26:24] ema1        */
++	{ 2, 30,  3, 3 },	/* 0x1000400C [30:28] ema2        */
++	{ 0,  3,  4, 1 },	/* 0x10004000 [3:0]   egl_sg0     */
++	{ 0,  7,  4, 1 },	/* 0x10004000 [7:4]   egl_sg1     */
++	{ 0, 11,  4, 1 },	/* 0x10004000 [11:8]  egl_sg2     */
++	{ 0, 15,  4, 0 },	/* 0x10004000 [15:12] egl_lock    */
++	{ 0, 19,  4, 1 },	/* 0x10004000 [19:16] kfc_sg0     */
++	{ 0, 23,  4, 1 },	/* 0x10004000 [23:20] kfc_sg1     */
++	{ 0, 27,  4, 1 },	/* 0x10004000 [27:24] kfc_sg2     */
++	{ 0, 31,  4, 0 },	/* 0x10004000 [31:28] kfc_lock    */
++	{ 1,  3,  4, 1 },	/* 0x10004004 [3:0]   g3d_sg0     */
++	{ 1,  7,  4, 1 },	/* 0x10004004 [7:4]   g3d_sg1     */
++	{ 1, 11,  4, 1 },	/* 0x10004004 [11:8]  g3d_sg2     */
++	{ 1, 15,  4, 0 },	/* 0x10004004 [15:12] g3d_lock    */
++	{ 3, 20,  1, 0 },	/* 0x10004010 [20]    is_fs_abb   */
++	{ 4, 21,  1, 0 },	/* 0x1000403C [21]    max_limit   */
++};
++
++#define NNEEDS	ARRAY_SIZE(needs)
++
++/* The lowest bit of a field, from its highest bit and width. */
++static int lo_bit(const struct need *f)
++{
++	return f->hi - f->n + 1;
++}
++
++/* The field's bits in place, as a mask over its word. */
++static u32 field_mask(const struct need *f)
++{
++	return (((u32)1 << f->n) - 1) << lo_bit(f);
++}
++
++/* Write a value into a field of a word, leaving the other bits alone. */
++static void set_field(u32 *w, const struct need *f, unsigned int val)
++{
++	w[f->word] = (w[f->word] & ~field_mask(f)) | (val << lo_bit(f));
++}
++
++/*
++ * Read the n bits from bit `hi` downwards out of the text: bit 31 is the
++ * first character, so bit b is at [31 - b].  Stops the test if the text is
++ * not made of bits.
++ */
++static long cut(const char bits[33], int hi, int n)
++{
++	long v = 0;
++	int b;
++
++	for (b = hi; b > hi - n; b--) {
++		char c = bits[31 - b];
++
++		if (c != '0' && c != '1') {
++			printf("FAIL: the oracle's text holds '%c', not a bit\n", c);
++			exit(1);
++		}
++		v = (v << 1) | (c - '0');
++	}
++	return v;
++}
++
++/* The study's rule, as text positions: 1 for reference values, 0 for safe mode. */
++static int oracle(const u32 *w)
++{
++	char bits[NWORDS][33];
++	size_t i;
++
++	for (i = 0; i < NWORDS; i++) {
++		if (w[i] == UNREADABLE)
++			return 0;
++		to_bits(w[i], bits[i]);
++	}
++	for (i = 0; i < NNEEDS; i++)
++		if (cut(bits[needs[i].word], needs[i].hi, needs[i].n) !=
++		    needs[i].want)
++			return 0;
++	return 1;
++}
++
++/* ------------------------------------------------------------------ */
++/* The checks                                                         */
++/* ------------------------------------------------------------------ */
++
++/*
++ * The reference chip, as the study records it (R2.1.2, R2.4.1): table
++ * version 8, group 1 in every subgroup, lock 0, EMA 3 in both fields, the
++ * fused body bias and the frequency limit off.
++ */
++static void reference(u32 *w)
++{
++	w[EXYNOS5433_ASV_W_CPU] = 0x01110111;
++	w[EXYNOS5433_ASV_W_G3D] = 0x00000111;
++	w[EXYNOS5433_ASV_W_CFG] = 0x33010008;
++	w[EXYNOS5433_ASV_W_ABB] = 0x00000000;
++	w[EXYNOS5433_ASV_W_LIM] = 0x00000000;
++}
++
++/* A small generator, so that the test is the same at every run. */
++static u32 state = 0x54335431u;
++
++static u32 rnd(void)
++{
++	state = state * 1664525u + 1013904223u;
++	return state;
++}
++
++/*
++ * The same fields as the oracle's table, restated for the check of every
++ * single bit: word, lowest bit, width.  A second writing of the study's
++ * table, in the other convention, so that the two must agree on where the
++ * fields are.
++ */
++static const int in_field[][3] = {
++	{ 2,  0, 4 }, { 2, 16, 1 }, { 2, 24, 3 }, { 2, 28, 3 },
++	{ 0,  0, 4 }, { 0,  4, 4 }, { 0,  8, 4 }, { 0, 12, 4 },
++	{ 0, 16, 4 }, { 0, 20, 4 }, { 0, 24, 4 }, { 0, 28, 4 },
++	{ 1,  0, 4 }, { 1,  4, 4 }, { 1,  8, 4 }, { 1, 12, 4 },
++	{ 3, 20, 1 }, { 4, 21, 1 },
++};
++
++static int bit_in_field(unsigned int word, unsigned int bit)
++{
++	size_t n;
++
++	for (n = 0; n < ARRAY_SIZE(in_field); n++)
++		if (in_field[n][0] == (int)word && bit >= (unsigned int)in_field[n][1] &&
++		    bit < (unsigned int)(in_field[n][1] + in_field[n][2]))
++			return 1;
++	return 0;
++}
++
++static void check_reference_chip(const u32 *base, unsigned long *cases)
++{
++	struct exynos5433_asv_info info;
++	size_t i;
++
++	reference((u32 *)base);
++	if (!oracle(base))
++		fail("the oracle does not know the reference chip", base, 0, 1);
++	expect(base, 1, "the reference chip's words must give reference values");
++	*cases += 1;
++
++	/* Its fields, decoded, are those of the study. */
++	exynos5433_asv_decode(base, &info);
++	if (info.table_ver != 8 || info.group_fused != 1 || info.ema1 != 3 ||
++	    info.ema2 != 3 || info.is_fs_abb != 0 || info.max_limit != 0 ||
++	    info.egl_lock != 0 || info.kfc_lock != 0 || info.g3d_lock != 0)
++		fail("decode of the reference words: a version, flag or lock", base,
++		     info.table_ver, 8);
++	for (i = 0; i < 3; i++)
++		if (info.egl_sg[i] != 1 || info.kfc_sg[i] != 1 || info.g3d_sg[i] != 1)
++			fail("decode of the reference words: a group", base,
++			     info.egl_sg[i], 1);
++}
++
++int main(void)
++{
++	const unsigned long nrandom = 100000;
++	u32 base[NWORDS], w[NWORDS];
++	unsigned long n_pos = 0, n_ref_chip = 0;
++	unsigned long nwalk = 0, nwalk_ref = 0, nunreadable = 0;
++	unsigned long nrand_ref = 0, nrand_safe = 0;
++	unsigned long nflip = 0, nflip_ref = 0, nflip_safe = 0;
++	unsigned long i, f, k, wi, bit;
++	unsigned int v, nvals;
++
++	/* --- the reference chip ------------------------------------------- */
++	check_reference_chip(base, &n_ref_chip);
++
++	/*
++	 * The walk below sets each field through the oracle's table.  That
++	 * table is checked first against the study, value by value: the bits
++	 * of each field are written into the reference words, and the result
++	 * must still be the reference chip.  A wrong position in the table
++	 * would move a bit of another field and change the verdict.
++	 */
++	for (f = 0; f < NNEEDS; f++) {
++		memcpy(w, base, sizeof(w));
++		set_field(w, &needs[f], needs[f].want);
++		expect(w, 1, "a field of the oracle's table is not where it says");
++		n_pos++;
++	}
++
++	/* --- each field alone, every value its width allows ---------------- */
++	for (f = 0; f < NNEEDS; f++) {
++		nvals = 1u << needs[f].n;
++		for (v = 0; v < nvals; v++) {
++			int want = (v == (unsigned int)needs[f].want);
++			int got, oracles;
++
++			memcpy(w, base, sizeof(w));
++			set_field(w, &needs[f], v);
++
++			/*
++			 * Two expectations, from two places: the walk knows
++			 * on its own that only the reference value passes,
++			 * and the oracle must agree.
++			 */
++			got = exynos5433_asv_reference(w);
++			oracles = oracle(w);
++			if (got != want)
++				fail("a field changed alone", w, got, want);
++			if (oracles != want)
++				fail("the oracle, a field changed alone", w, oracles, want);
++			n_cases++;
++			nwalk++;
++			nwalk_ref += want;
++			n_reference += want;
++			n_safe += !want;
++		}
++	}
++
++	/* --- unreadable and empty words ----------------------------------- */
++	for (i = 0; i < NWORDS; i++)
++		w[i] = UNREADABLE;
++	expect(w, 0, "all words 0xffffffff must give safe mode");
++	if (oracle(w) != 0)
++		fail("the oracle, all words 0xffffffff", w, oracle(w), 0);
++	nunreadable++;
++
++	/* One unreadable word, the others as the reference chip. */
++	for (i = 0; i < NWORDS; i++) {
++		reference(w);
++		w[i] = UNREADABLE;
++		expect(w, 0, "one unreadable word must give safe mode");
++		nunreadable++;
++	}
++
++	for (i = 0; i < NWORDS; i++)
++		w[i] = 0;
++	expect(w, 0, "all words zero must give safe mode");
++	if (oracle(w) != 0)
++		fail("the oracle, all words zero", w, oracle(w), 0);
++	nunreadable++;
++
++	/*
++	 * --- random words, near the reference chip -------------------------
++	 * Fully random words match no field and always give safe mode, which
++	 * proves little.  So the words here start from the reference chip and
++	 * a number of fields drawn from 0 to all of them, each a different
++	 * one, take a value other than the reference value: with none changed
++	 * the verdict is reference values, with any other number it is safe
++	 * mode.  The number of fields to change is uniform, so one case in
++	 * NNEEDS + 1 keeps the reference chip: the count must be near that,
++	 * or the test stops, since a generator that had stopped varying the
++	 * words would otherwise pass unnoticed.
++	 */
++	for (k = 0; k < nrandom; k++) {
++		unsigned int nchg = rnd() % (NNEEDS + 1);
++		int taken[NNEEDS] = { 0 };
++		unsigned int done = 0;
++		int want, got, oracles;
++
++		memcpy(w, base, sizeof(w));
++		while (done < nchg) {
++			f = rnd() % NNEEDS;
++			if (taken[f])
++				continue;
++			taken[f] = 1;
++			done++;
++
++			/* A value of the field's width, other than its own. */
++			v = rnd() % ((1u << needs[f].n) - 1);
++			if (v >= (unsigned int)needs[f].want)
++				v++;
++			set_field(w, &needs[f], v);
++		}
++
++		want = (nchg == 0);
++		got = exynos5433_asv_reference(w);
++		oracles = oracle(w);
++		if (got != want)
++			fail("random words near the reference chip", w, got, want);
++		if (oracles != want)
++			fail("the oracle, random words near the reference chip", w, oracles, want);
++		n_cases++;
++		if (want) {
++			n_reference++;
++			nrand_ref++;
++		} else {
++			n_safe++;
++			nrand_safe++;
++		}
++	}
++
++	/* One case in NNEEDS + 1: within a third of it either way. */
++	{
++		unsigned long want = nrandom / (NNEEDS + 1);
++
++		if (nrand_ref < want - want / 3 || nrand_ref > want + want / 3) {
++			printf("FAIL: %lu reference values in %lu cases, about %lu expected\n",
++			       nrand_ref, nrandom, want);
++			printf("      the generator no longer varies the fields\n");
++			return 1;
++		}
++	}
++
++	/*
++	 * Fully random words.  For the verdict to be reference values each of
++	 * the 18 fields, 61 bits in all, would have to come up with its one
++	 * passing value: one chance in 2.3e18.  So the verdict is known here
++	 * as well, safe mode, and both the decision and the oracle are held to
++	 * it.
++	 */
++	for (k = 0; k < nrandom; k++) {
++		int got, oracles;
++
++		for (i = 0; i < NWORDS; i++)
++			w[i] = rnd();
++		got = exynos5433_asv_reference(w);
++		oracles = oracle(w);
++		if (got != 0)
++			fail("fully random words gave reference values", w, got, 0);
++		if (oracles != 0)
++			fail("the oracle gave reference values on fully random words", w,
++			     oracles, 0);
++		n_cases++;
++		n_safe++;
++	}
++
++	/*
++	 * --- the reference chip, every single bit flipped ------------------
++	 * There are only 160 of them, so all are tried, not a sample.  The
++	 * reference words carry the passing value in every field, so a flip
++	 * inside a field leaves it: safe mode.  A bit outside every field
++	 * changes nothing the rule reads: still the reference chip.  Which
++	 * bits are in a field comes from in_field[], written for this check,
++	 * and the verdict is held to that, and to the oracle as well.
++	 */
++	for (wi = 0; wi < NWORDS; wi++) {
++		for (bit = 0; bit < 32; bit++) {
++			int is_field = bit_in_field(wi, bit);
++			int want = !is_field;
++			int got, oracles;
++
++			reference(w);
++			w[wi] ^= 1u << bit;
++			/* Never an unreadable word: a reference word is not 0xffffffff. */
++			got = exynos5433_asv_reference(w);
++			oracles = oracle(w);
++			if (got != want)
++				fail("the reference chip, one bit flipped", w, got, want);
++			if (oracles != want)
++				fail("the oracle, the reference chip, one bit flipped", w,
++				     oracles, want);
++			n_cases++;
++			nflip++;
++			if (want) {
++				n_reference++;
++				nflip_ref++;
++			} else {
++				n_safe++;
++				nflip_safe++;
++			}
++		}
++	}
++	if (!nflip_ref || !nflip_safe)
++		fail("one of the two kinds of bit never came up", w, nflip_ref, nflip_safe);
++
++	/* --- the reference chip, once more at the end ---------------------- */
++	check_reference_chip(w, &n_ref_chip);
++
++	/*
++	 * The counts, as a table: what was tried, then how many cases gave
++	 * the reference values and how many safe mode.
++	 */
++	printf("exynos5433 ASV guard: %lu cases, %lu reference values, %lu safe mode\n",
++	       n_cases, n_reference, n_safe);
++	printf("  %-52s %7s %7s %7s\n", "", "cases", "ref", "safe");
++	printf("  %-52s %7lu %7lu %7lu\n", "the reference chip, start and end", n_ref_chip,
++	       n_ref_chip, 0ul);
++	printf("  %-52s %7lu %7lu %7lu\n", "the oracle's field positions", n_pos, n_pos, 0ul);
++	printf("  %-52s %7lu %7lu %7lu\n", "each field alone, every value of its width", nwalk,
++	       nwalk_ref, nwalk - nwalk_ref);
++	printf("  %-52s %7lu %7lu %7lu\n", "unreadable and empty words", nunreadable, 0ul,
++	       nunreadable);
++	printf("  %-52s %7lu %7lu %7lu\n", "random words near the reference chip", nrandom,
++	       nrand_ref, nrand_safe);
++	printf("  %-52s %7lu %7lu %7lu\n", "fully random words", nrandom, 0ul, nrandom);
++	printf("  %-52s %7lu %7lu %7lu\n", "the reference chip, each bit flipped alone", nflip,
++	       nflip_ref, nflip_safe);
++	if (n_cases != n_reference + n_safe)
++		fail("the counts do not add up", base, n_cases, n_reference + n_safe);
++	printf("PASS\n");
++	return 0;
++}
+diff --git a/drivers/soc/samsung/exynos5433-asv-guard.h b/drivers/soc/samsung/exynos5433-asv-guard.h
+new file mode 100644
+index 000000000..81bd66069
+--- /dev/null
++++ b/drivers/soc/samsung/exynos5433-asv-guard.h
+@@ -0,0 +1,158 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Exynos5433: is this chip the one the board's voltages were taken from?
++ *
++ * The SM-T715 board files (exynos5433-gts28ltexx-cpufreq.dtsi, -gpu.dtsi)
++ * carry the CPU and GPU voltages of one chip: ASV table version 8, group 1
++ * in every domain.  On a chip of another version or group some of them are
++ * below that chip's own stock voltages.  This decides, from the chip's ASV
++ * fuses, whether those values may be used.  Nothing here touches hardware:
++ * the caller reads the fuses and passes the five words in.
++ *
++ * Section numbers are those of the study of this SoC's ASV data
++ * (ASV-STUDY.md, "Exynos 5433 ASV Voltage Selection", round 2).  The fuse
++ * layout is Samsung's (arch/arm/mach-exynos/asv-exynos5433_cal.c,
++ * base_add_arr[], cal_init(), cal_get_fs_abb(), is_max_limit_sample()).
++ */
++
++#ifndef __EXYNOS5433_ASV_GUARD_H
++#define __EXYNOS5433_ASV_GUARD_H
++
++/*
++ * The decision is also compiled by a host test, with no kernel headers
++ * (exynos5433-asv-guard-test.c), so it relies on nothing but u8 and u32 and
++ * on __always_inline, each taken from the kernel or from the host.
++ */
++#ifdef __KERNEL__
++#include <linux/types.h>
++#else
++#include <stdint.h>
++typedef uint8_t u8;
++typedef uint32_t u32;
++#define __always_inline inline
++#endif
++
++/* The five fuse words, in address order, from 0x10004000. */
++enum exynos5433_asv_word {
++	EXYNOS5433_ASV_W_CPU,		/* 0x10004000: A57 and A53 groups and locks */
++	EXYNOS5433_ASV_W_G3D,		/* 0x10004004: G3D groups and lock */
++	EXYNOS5433_ASV_W_CFG,		/* 0x1000400C: version, fused flag, A57 EMA */
++	EXYNOS5433_ASV_W_ABB,		/* 0x10004010: fused body bias flag */
++	EXYNOS5433_ASV_W_LIM,		/* 0x1000403C: A57 maximum frequency limit */
++	EXYNOS5433_ASV_NWORDS
++};
++
++/* The fields of the five words that the decision needs. */
++struct exynos5433_asv_info {
++	u8 table_ver;		/* ASV table version */
++	u8 group_fused;		/* the group nibbles are programmed */
++	u8 ema1;		/* A57 EMA above 900 mV */
++	u8 ema2;		/* A57 EMA at or below 900 mV */
++	u8 is_fs_abb;		/* body bias comes from fuses, not from tables */
++	u8 max_limit;		/* the A57 has a fused maximum frequency */
++	u8 egl_sg[3];		/* A57 groups: high, middle, low frequencies */
++	u8 egl_lock;		/* A57 voltage lock */
++	u8 kfc_sg[3];		/* A53 groups: high, middle, low frequencies */
++	u8 kfc_lock;		/* A53 voltage lock */
++	u8 g3d_sg[3];		/* G3D groups: high, middle, low frequencies */
++	u8 g3d_lock;		/* G3D voltage lock */
++};
++
++/*
++ * exynos5433_asv_decode() - split the five fuse words into their fields.
++ * @words: the five words, in the order of enum exynos5433_asv_word.
++ * @info: the fields.
++ *
++ * Every field is a whole fuse field, whatever its value.
++ */
++static __always_inline void
++exynos5433_asv_decode(const u32 *words, struct exynos5433_asv_info *info)
++{
++	u32 cpu = words[EXYNOS5433_ASV_W_CPU];
++	u32 g3d = words[EXYNOS5433_ASV_W_G3D];
++	u32 cfg = words[EXYNOS5433_ASV_W_CFG];
++
++	info->table_ver = cfg & 0xf;			/* [3:0] */
++	info->group_fused = (cfg >> 16) & 0x1;		/* [16] */
++	info->ema1 = (cfg >> 24) & 0x7;			/* [26:24] */
++	info->ema2 = (cfg >> 28) & 0x7;			/* [30:28] */
++
++	info->egl_sg[0] = cpu & 0xf;			/* [3:0] */
++	info->egl_sg[1] = (cpu >> 4) & 0xf;		/* [7:4] */
++	info->egl_sg[2] = (cpu >> 8) & 0xf;		/* [11:8] */
++	info->egl_lock = (cpu >> 12) & 0xf;		/* [15:12] */
++
++	info->kfc_sg[0] = (cpu >> 16) & 0xf;		/* [19:16] */
++	info->kfc_sg[1] = (cpu >> 20) & 0xf;		/* [23:20] */
++	info->kfc_sg[2] = (cpu >> 24) & 0xf;		/* [27:24] */
++	info->kfc_lock = (cpu >> 28) & 0xf;		/* [31:28] */
++
++	info->g3d_sg[0] = g3d & 0xf;			/* [3:0] */
++	info->g3d_sg[1] = (g3d >> 4) & 0xf;		/* [7:4] */
++	info->g3d_sg[2] = (g3d >> 8) & 0xf;		/* [11:8] */
++	info->g3d_lock = (g3d >> 12) & 0xf;		/* [15:12] */
++
++	info->is_fs_abb = (words[EXYNOS5433_ASV_W_ABB] >> 20) & 0x1;	/* [20] */
++	info->max_limit = (words[EXYNOS5433_ASV_W_LIM] >> 21) & 0x1;	/* [21] */
++}
++
++/*
++ * exynos5433_asv_reference() - may the board's values be used on this chip?
++ * @words: the five fuse words, in the order of enum exynos5433_asv_word.
++ *
++ * Returns 1 only for the chip the board's values were taken from, read
++ * without error, and 0 for everything else.  A caller that cannot have the
++ * answer passes words it could not read, and gets 0.
++ *
++ * This is R2.4.2 with the strict choices:
++ *  - no word 0xffffffff: a fuse area that cannot be read comes up as all
++ *    ones, which is not a chip (R2.4.2, "All 5 words readable (and !=
++ *    0xFFFFFFFF)");
++ *  - table_ver == 8: only version 8 is confirmed on this board (R2.4.2,
++ *    "Conservative choice"; R2.5, items 2 and 3);
++ *  - group_fused == 1: an unfused chip takes its groups from another path,
++ *    which can give group 0 (R2.4.2);
++ *  - every group == 1: group 0 needs 12.5 mV more than the board's values at
++ *    every frequency; the higher groups need less, and are refused as well so
++ *    that no chip runs above its own voltage (R2.4.2, "Overvolt / thermal
++ *    note");
++ *  - every lock == 0: a fused voltage floor is not met by the board's values
++ *    (R2.4.2);
++ *  - ema1 == 3 and ema2 == 3: the board sets A57 EMA 3, the fused value of
++ *    the reference chip (R2.4.2);
++ *  - is_fs_abb == 0: fused body bias replaces the tables the board's levels
++ *    come from (R2.4.2);
++ *  - max_limit == 0: a limited A57 must not run the board's levels (R2.4.2).
++ */
++static __always_inline int exynos5433_asv_reference(const u32 *words)
++{
++	struct exynos5433_asv_info info;
++	unsigned int i;
++
++	/* An unreadable fuse is not a fuse that was read. */
++	for (i = 0; i < EXYNOS5433_ASV_NWORDS; i++) {
++		if (words[i] == 0xffffffffu)
++			return 0;
++	}
++
++	exynos5433_asv_decode(words, &info);
++
++	if (info.table_ver != 8 || info.group_fused != 1)
++		return 0;
++	if (info.ema1 != 3 || info.ema2 != 3)
++		return 0;
++	if (info.is_fs_abb != 0 || info.max_limit != 0)
++		return 0;
++	if (info.egl_lock != 0 || info.kfc_lock != 0 || info.g3d_lock != 0)
++		return 0;
++
++	for (i = 0; i < 3; i++) {
++		if (info.egl_sg[i] != 1 || info.kfc_sg[i] != 1 ||
++		    info.g3d_sg[i] != 1)
++			return 0;
++	}
++
++	return 1;
++}
++
++#endif /* __EXYNOS5433_ASV_GUARD_H */
+diff --git a/drivers/soc/samsung/exynos5433-asv.h b/drivers/soc/samsung/exynos5433-asv.h
+new file mode 100644
+index 000000000..73f012b0b
+--- /dev/null
++++ b/drivers/soc/samsung/exynos5433-asv.h
+@@ -0,0 +1,15 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Exynos5433: the ASV guard's verdict, for the drivers that act on it.
++ *
++ * The verdict itself is made in exynos5433-atlas-asv.c, from the decision of
++ * exynos5433-asv-guard.h.  That header is also compiled by a host test with
++ * no kernel headers, so what needs the kernel lives here.
++ */
++
++#ifndef __EXYNOS5433_ASV_H
++#define __EXYNOS5433_ASV_H
++
++int exynos5433_asv_reference_values(void);
++
++#endif /* __EXYNOS5433_ASV_H */
+diff --git a/drivers/soc/samsung/exynos5433-atlas-asv.c b/drivers/soc/samsung/exynos5433-atlas-asv.c
+index 2ce370d7f..655805b4d 100644
+--- a/drivers/soc/samsung/exynos5433-atlas-asv.c
++++ b/drivers/soc/samsung/exynos5433-atlas-asv.c
+@@ -1,7 +1,50 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /*
+- * Exynos5433 A57 (ATLAS) cluster: the body bias and the SRAM EMA that the
+- * vendor kernel programs from the chip's ASV data, and mainline does not.
++ * Exynos5433 on the Samsung SM-T715: a guard on the chip's ASV fuses, and
++ * the A57 (ATLAS) cluster's body bias and SRAM EMA.
++ *
++ * The guard (ASV-STUDY.md, "Exynos 5433 ASV Voltage Selection", round 2)
++ * ---------------------------------------------------------------------
++ *
++ * ASV-STUDY.md is in the docs of the kernel patches' repository
++ * (bnuuyloader, t715/docs/); the section numbers below are its own.
++ *
++ * The board's device tree carries the CPU and GPU voltages of one chip: ASV
++ * table version 8, group 1 in every domain (exynos5433-gts28ltexx-cpufreq.dtsi,
++ * -gpu.dtsi).  The stock kernel reads each chip's own fuses and gives it its
++ * own voltages; on a chip of another version or group, some of the board's
++ * values are below what that chip needs.  Three things in this kernel apply
++ * them: the cpufreq-dt module, the panfrost module, and the two built-in
++ * drivers that write the reference chip's body bias and EMA (this file and
++ * exynos5433-g3d-abb.c).
++ *
++ * So this file reads the fuses once, early, and decides (exynos5433-asv-guard.h
++ * holds the decision itself, and a host test of it):
++ *
++ *  - "reference values": the chip is the one the values were taken from, and
++ *    nothing changes;
++ *  - "safe mode", for any other chip, a forced test, or a fuse that could not
++ *    be read: the CPU nodes and the GPU node lose their operating-points-v2
++ *    before anything looks at it, and the two drivers write nothing.  Both
++ *    clusters then stay at the clock and the voltage the bootloader set for
++ *    that chip (ASV-STUDY.md R2.4.3).
++ *
++ * The decision runs at core_initcall level, and it must: the cpufreq-dt
++ * platform device is created at that level, by cpufreq_dt_platdev_init(),
++ * only while cpu0 still has an OPP table (drivers/cpufreq/cpufreq-dt-platdev.c),
++ * and udev loads the module for that device.  Same-level initcalls run in link
++ * order, and drivers/soc/ precedes drivers/cpufreq/, so this one runs first
++ * and in safe mode the device is never created.  A module parameter forces
++ * safe mode for a test: exynos5433_asv.safe=1.
++ *
++ * The fuse words are read from a node in the board's device tree
++ * ("samsung,exynos5433-asv-fuses"): the ASV table base of the SoC, 0x10004000,
++ * never the chip ID at 0x10000000, which is not logged either.
++ *
++ * The A57 cluster: body bias and SRAM EMA
++ * ---------------------------------------
++ * The vendor kernel programs both from the chip's ASV data, and mainline does
++ * not.
+  *
+  * On the SM-T715 the bootloader leaves the A57 body bias in bypass
+  * (PMU BB_CON0 = 0) and EMA 2 in both fields of the cluster's EMA register,
+@@ -43,13 +86,21 @@
+ #include <linux/cpumask.h>
+ #include <linux/device.h>
+ #include <linux/err.h>
++#include <linux/init.h>
+ #include <linux/io.h>
+ #include <linux/mfd/syscon.h>
+ #include <linux/mod_devicetable.h>
++#include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/of_address.h>
+ #include <linux/platform_device.h>
+ #include <linux/regmap.h>
++#include <linux/slab.h>
+ #include <linux/spinlock.h>
++#include <linux/string.h>
++
++#include "exynos5433-asv.h"
++#include "exynos5433-asv-guard.h"
+ 
+ #define EXYNOS5433_PMU_BB_CON0	0x0780
+ 
+@@ -62,6 +113,238 @@
+ #define ATLAS_EMA_MASK		(ATLAS_EMA_HI | ATLAS_EMA_LO)
+ #define ATLAS_EMA_MAX		7
+ 
++/* ---------------------------------------------------------------------- */
++/* The guard                                                              */
++/* ---------------------------------------------------------------------- */
++
++/*
++ * The verdict: -1 until the fuses have been read, 1 for the reference chip,
++ * 0 for safe mode.  Anything but 1 is safe mode, so a reader that comes
++ * before the decision, and a decision that could not be made, fail closed.
++ */
++#define ASV_UNDECIDED		(-1)
++#define ASV_SAFE_MODE		0
++#define ASV_REFERENCE_VALUES	1
++
++static int asv_verdict = ASV_UNDECIDED;
++
++/*
++ * For a test boot: safe mode without reading the fuses.  The parameter is
++ * named exynos5433_asv.safe: a parameter of built-in code is otherwise known
++ * by its object file's name (exynos5433_atlas_asv.safe), and this file is
++ * the guard for the whole board, not only the A57 driver below.  The prefix
++ * is set the way arch/arm64/kernel/suspend_exynos5433.c sets its own.
++ */
++#undef MODULE_PARAM_PREFIX
++#define MODULE_PARAM_PREFIX "exynos5433_asv."
++
++static bool safe;
++module_param(safe, bool, 0444);
++MODULE_PARM_DESC(safe, "force safe mode: the board's voltages are not used");
++
++/**
++ * exynos5433_asv_reference_values() - may the board's values be used?
++ *
++ * Returns 1 only on the chip they were taken from, and 0 in safe mode, which
++ * is also the answer before the decision is made.  The decision is made once,
++ * at core_initcall level (exynos5433_asv_guard_init()), which is before any
++ * driver that asks can probe.
++ */
++int exynos5433_asv_reference_values(void)
++{
++	return READ_ONCE(asv_verdict) == ASV_REFERENCE_VALUES;
++}
++EXPORT_SYMBOL_GPL(exynos5433_asv_reference_values);
++
++static void asv_log(const struct exynos5433_asv_info *info)
++{
++	pr_info("exynos5433-asv: table version %u, groups %s: a57 %u/%u/%u, a53 %u/%u/%u, g3d %u/%u/%u; locks %u/%u/%u; ema %u/%u; fused body bias %u, a57 limit %u\n",
++		info->table_ver, info->group_fused ? "fused" : "not fused",
++		info->egl_sg[0], info->egl_sg[1], info->egl_sg[2],
++		info->kfc_sg[0], info->kfc_sg[1], info->kfc_sg[2],
++		info->g3d_sg[0], info->g3d_sg[1], info->g3d_sg[2],
++		info->egl_lock, info->kfc_lock, info->g3d_lock,
++		info->ema1, info->ema2, info->is_fs_abb, info->max_limit);
++}
++
++/* The offsets of the five words in the ASV table base. */
++static const resource_size_t asv_offset[EXYNOS5433_ASV_NWORDS] = {
++	0x00, 0x04, 0x0c, 0x10, 0x3c
++};
++
++/*
++ * Read the five fuse words from the board's node: one register area, the ASV
++ * table base of the SoC, holding the words at the offsets above.  They are
++ * only read, once, and the area is unmapped as soon as they are in.  No
++ * other node of the board covers it (the chip ID at 0x10000000 stops at
++ * 0x100), so the mapping is not reserved.
++ *
++ * What this cannot guard against is a node that names the wrong address: a
++ * read of an address nothing answers faults here, and takes the initcall
++ * down with the verdict still undecided, so the two drivers stay silent,
++ * but with the voltage tables still in the tree.  The address is fixed by
++ * the SoC (ASV-STUDY.md R2.4.1) and by the board's dtsi.
++ */
++static int __init asv_read_fuses(u32 *words)
++{
++	static const char * const compatible = "samsung,exynos5433-asv-fuses";
++	struct device_node *np __free(device_node) =
++		of_find_compatible_node(NULL, NULL, compatible);
++	void __iomem *base;
++	unsigned int i;
++
++	if (!np)
++		return -ENODEV;
++
++	base = of_iomap(np, 0);
++	if (!base)
++		return -ENOMEM;
++
++	for (i = 0; i < EXYNOS5433_ASV_NWORDS; i++)
++		words[i] = readl(base + asv_offset[i]);
++
++	iounmap(base);
++
++	return 0;
++}
++
++/*
++ * Take operating-points-v2 from one device node.
++ *
++ * Returns 1 if there was one and it is gone, 0 if the node never had one
++ * (already the state safe mode wants), and -1 if the node still has one:
++ * then a driver may scale from it, which safe mode exists to prevent.
++ */
++static int asv_drop_opp_table(struct device_node *np)
++{
++	struct property *prop;
++
++	prop = of_find_property(np, "operating-points-v2", NULL);
++	if (!prop)
++		return 0;
++
++	of_remove_property(np, prop);
++
++	return of_property_present(np, "operating-points-v2") ? -1 : 1;
++}
++
++/*
++ * Safe mode: nothing may scale a clock from the board's tables.  The CPU
++ * nodes and the GPU node lose operating-points-v2, so that cpufreq-dt finds
++ * no table (drivers/cpufreq/cpufreq-dt.c: "OPP table can't be empty") and
++ * panfrost goes on without devfreq (drivers/gpu/drm/panfrost/
++ * panfrost_devfreq.c: "Optional, continue without devfreq").  The tables
++ * themselves stay in the tree: nothing reads them without the property.
++ *
++ * The GPU is found by its compatible, as its driver finds it, so that this
++ * does not depend on where a board puts the node.
++ *
++ * Returns the number of nodes that still carry a voltage table: safe mode
++ * is complete only when that is 0.
++ */
++static int __init asv_enter_safe_mode(const char *why)
++{
++	static const char * const gpu_compat = "arm,mali-t760";
++	struct device_node *np;
++	unsigned int cpu;
++	int ret, left = 0, cpus = 0, gpus = 0;
++
++	pr_info("exynos5433-asv: safe mode (%s)\n", why);
++
++	/*
++	 * The verdict first: from here the two drivers that write the
++	 * reference chip's body bias and EMA write nothing, whether or not
++	 * every table can be taken away below.
++	 */
++	WRITE_ONCE(asv_verdict, ASV_SAFE_MODE);
++
++	for_each_possible_cpu(cpu) {
++		np = of_get_cpu_node(cpu, NULL);
++		if (!np)
++			continue;
++		ret = asv_drop_opp_table(np);
++		if (ret < 0) {
++			pr_err("exynos5433-asv: cpu%u keeps its voltage table\n", cpu);
++			left++;
++		} else {
++			cpus += ret;
++		}
++		of_node_put(np);
++	}
++
++	/*
++	 * A machine without the GPU has no GPU table to take away.  The
++	 * loop holds each node for its iteration and releases it at the next,
++	 * so the body neither puts the node nor leaves the loop early.
++	 */
++	for_each_compatible_node(np, NULL, gpu_compat) {
++		ret = asv_drop_opp_table(np);
++		if (ret < 0) {
++			pr_err("exynos5433-asv: %pOF keeps its voltage table\n", np);
++			left++;
++		} else {
++			gpus += ret;
++		}
++	}
++
++	if (left) {
++		/*
++		 * A table that could not be taken away is one a driver may
++		 * still scale from: not the safe mode this guard promises.
++		 */
++		pr_err("exynos5433-asv: SAFE MODE INCOMPLETE: %d node(s) keep a voltage table\n",
++		       left);
++	} else {
++		/*
++		 * The counts are of the tables taken away.  On the SM-T715
++		 * they should be eight and one.
++		 */
++		pr_info("exynos5433-asv: took the voltage table from %d CPU node(s) and %d GPU node(s)\n",
++			cpus, gpus);
++		pr_info("exynos5433-asv: nothing scales: the clusters stay at the bootloader's clock and voltage\n");
++	}
++
++	return left;
++}
++
++static int __init exynos5433_asv_guard_init(void)
++{
++	struct exynos5433_asv_info info;
++	u32 words[EXYNOS5433_ASV_NWORDS];
++	int ret;
++
++	if (safe) {
++		asv_enter_safe_mode("forced: exynos5433_asv.safe");
++		return 0;
++	}
++
++	/*
++	 * Anything that goes wrong from here to the verdict leaves it at
++	 * ASV_UNDECIDED, which is safe mode to every reader.
++	 */
++	ret = asv_read_fuses(words);
++	if (ret) {
++		pr_err("exynos5433-asv: cannot read the ASV fuses: %d%s\n", ret,
++		       ret == -ENODEV ?
++		       " (no samsung,exynos5433-asv-fuses node in the device tree)" : "");
++		asv_enter_safe_mode("the fuses could not be read");
++		return 0;
++	}
++
++	exynos5433_asv_decode(words, &info);
++	asv_log(&info);
++
++	if (exynos5433_asv_reference(words)) {
++		pr_info("exynos5433-asv: reference values\n");
++		WRITE_ONCE(asv_verdict, ASV_REFERENCE_VALUES);
++		return 0;
++	}
++
++	asv_enter_safe_mode("another chip");
++	return 0;
++}
++core_initcall(exynos5433_asv_guard_init);
++
+ struct atlas_asv {
+ 	struct device *dev;
+ 	void __iomem *base;
+@@ -108,6 +391,17 @@ static int atlas_asv_probe(struct platform_device *pdev)
+ 	u32 level, ema, before, after;
+ 	int i, n, cpu, ret;
+ 
++	/*
++	 * The levels below are the reference chip's.  In safe mode the A57
++	 * keeps what the bootloader left, bypass and EMA 2, which is the state
++	 * its 1.2 GHz rail was set for.  The verdict was made at core_initcall
++	 * level, before this could probe, so there is no "not yet" here.
++	 */
++	if (!exynos5433_asv_reference_values()) {
++		dev_info(dev, "safe mode: the A57 keeps the bootloader's body bias and EMA\n");
++		return -ENODEV;
++	}
++
+ 	if (atlas_asv)
+ 		return dev_err_probe(dev, -EBUSY, "one A57 cluster only\n");
+ 
+diff --git a/drivers/soc/samsung/exynos5433-g3d-abb.c b/drivers/soc/samsung/exynos5433-g3d-abb.c
+index 7e89d0080..e7a57547e 100644
+--- a/drivers/soc/samsung/exynos5433-g3d-abb.c
++++ b/drivers/soc/samsung/exynos5433-g3d-abb.c
+@@ -54,6 +54,8 @@
+ #include <linux/regmap.h>
+ #include <linux/seq_file.h>
+ 
++#include "exynos5433-asv.h"
++
+ #define EXYNOS5433_PMU_BB_CON4	0x0790
+ 
+ #define ABB_ENABLE		(BIT(31) | BIT(7))
+@@ -178,6 +180,20 @@ static int g3d_abb_probe(struct platform_device *pdev)
+ 	u32 old = 0;
+ 	int ret;
+ 
++	/*
++	 * The levels come from the reference chip's ASV tables.  In safe mode
++	 * this driver writes nothing: BB_CON4 stays as the bootloader left
++	 * it, on the rail's boot voltage, and the GPU at the 160 MHz the
++	 * board's assigned-clock-rates set at panfrost's probe, with no
++	 * devfreq to raise it (ASV-STUDY.md R2.4.3, R2.4.4).
++	 * The verdict was made at core_initcall level, long before this probe,
++	 * and nothing here runs before that check.
++	 */
++	if (!exynos5433_asv_reference_values()) {
++		dev_info(dev, "safe mode: BB_CON4 stays as the bootloader left it\n");
++		return -ENODEV;
++	}
++
+ 	abb = devm_kzalloc(dev, sizeof(*abb), GFP_KERNEL);
+ 	if (!abb)
+ 		return -ENOMEM;
+-- 
+2.52.0
+

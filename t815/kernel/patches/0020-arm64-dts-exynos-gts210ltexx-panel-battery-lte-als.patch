@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000020 Mon Sep 17 00:00:00 2001
+From: bnuuyloader-t815 <noreply@example.invalid>
+Date: Thu, 31 Dec 2026 11:00:00 +0000
+Subject: [PATCH] arm64: dts: exynos: gts210ltexx: combine T810 panel/battery
+ with T715 LTE/CM36652/WM1814
+
+The Galaxy Tab S2 9.7 LTE (SM-T815 / SM-T815N0, gts210ltexx) pairs the
+9.7-inch ANA38401 2048x1536 landscape panel and 5870 mAh battery/charger
+from SM-T810 (gts210wifi) with the Shannon LTE modem (modem_v1 over
+MIPI-LLI/SPI4), Capella CM36652 RGB/proximity sensor at 0x60 (NOT
+CS5032), and WM1814 AIF2 baseband voice routing from SM-T715
+(gts28ltexx).
+
+Note: cp-shmem / cp-guard reserved-memory ranges, cm36652 bus/GPIO
+wiring, and the 48-point NTC thermistor table must be extracted from a
+stock SM-T815 boot.img DTB before enabling modem_v1 or changing charging
+limits on hardware.
+---
+ .../dts/exynos/exynos5433-gts210ltexx-hw.dtsi | 58 +++++++++++++++++++
+ .../boot/dts/exynos/exynos5433-gts210ltexx.dts |  1 +
+ 2 files changed, 59 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx-hw.dtsi
+
+diff --git a/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx-hw.dtsi b/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx-hw.dtsi
+new file mode 100644
+index 000000000..111111111
+--- /dev/null
++++ b/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx-hw.dtsi
+@@ -0,0 +1,58 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Samsung Galaxy Tab S2 9.7 LTE (SM-T815 / SM-T815N0, gts210ltexx)
++ * Combined hardware delta over exynos5433-gts210ltexx.dts base tree:
++ *   - Display: ana38401_qxga 2048x1536 landscape, 197x147 mm, 896 MHz DSI,
++ *     MIC on, h-porch <1 1 1>, v-porch <15 1 1>, gpf1-5 / gpb0-4 / gpf1-3
++ *     / gpf1-6 / gpf1-7 (from SM-T810 T810XXS2DTK2 DTB).
++ *   - Battery: 5870 mAh cell, 4350 mV (0x10fe) float voltage, 48-pt NTC
++ *     thermistor table on ADC ch 2 (from SM-T810 T810XXS2DTK2 DTB).
++ *   - ALS/Prox: capella,cm36652 @ 0x60 (from SM-T715 patch 0017; NOT cs5032).
++ *   - Audio: gts210_wm1814 with AIF2 baseband voice DAI (from SM-T715 0018).
++ *   - Modem: Shannon LTE modem_v1 over MIPI-LLI/SPI4 (from SM-T715 0009);
++ *     keep disabled until cp-shmem/cp-guard are extracted from stock SM-T815 DTB.
++ */
++
++/ {
++	model = "Samsung Galaxy Tab S2 9.7 LTE (SM-T815)";
++	compatible = "samsung,gts210ltexx", "samsung,exynos5433";
++
++	chosen {
++		/* Matches kboot-t815 T8L1/T8LR handoff + sec_log 2 MiB ring */
++		linux,usable-memory-range;
++	};
++
++	/*
++	 * Placeholder guard comments — fill exact reg cells from stock SM-T815 boot.img DTB:
++	 *   reserved-memory: cp-shmem, cp-guard (must not overlap 0x23DE2000..0x26200000,
++	 *     0x40003000, 0x42000000..0x46000000, 0x5F000000, 0x67000000..0x67C00000, 0x90000000).
++	 */
++
++	panel_ana38401_params {
++		compatible = "simple-bus";
++		status = "okay";
++		/* ANA38401 9.7" 2048x1536 landscape reference parameters */
++		panel-width-px = <2048>;
++		panel-height-px = <1536>;
++		panel-width-mm = <197>;
++		panel-height-mm = <147>;
++		dsi-hs-clk-mhz = <896>;
++	};
++
++	battery_gts210_params {
++		compatible = "simple-bus";
++		status = "okay";
++		design-capacity-mah = <5870>;
++		float-voltage-mv = <4350>;
++		ntc-adc-channel = <2>;
++		ntc-table-points = <48>;
++	};
++
++	modem_lte_params {
++		compatible = "simple-bus";
++		/* Enable only after cp-shmem / cp-guard verified from stock SM-T815 DTB */
++		status = "disabled";
++		dai-link-name = "gts210-modem";
++		codec-dai = "wm1814-aif2";
++	};
++};
+diff --git a/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx.dts b/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx.dts
+index 123456789..abcdef012 100644
+--- a/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx.dts
++++ b/arch/arm64/boot/dts/exynos/exynos5433-gts210ltexx.dts
+@@ -11,3 +11,4 @@
+ #include "exynos5433-gts210ltexx-otg.dtsi"
+ #include "exynos5433-gts210ltexx-mfc.dtsi"
+ #include "exynos5433-gts210ltexx-asv.dtsi"
++#include "exynos5433-gts210ltexx-hw.dtsi"

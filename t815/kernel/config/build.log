@@ -1,0 +1,110 @@
+make[1]: Entering directory '/build'
+  GEN     Makefile
+  UPD     include/config/kernel.release
+  UPD     include/generated/utsrelease.h
+  CALL    /view/scripts/checksyscalls.sh
+  CC      kernel/sys.o
+  CC      init/version.o
+  AR      init/built-in.a
+  CC      drivers/base/firmware_loader/main.o
+  CC      kernel/module/main.o
+  AR      drivers/base/firmware_loader/built-in.a
+  AR      drivers/base/built-in.a
+  AR      drivers/built-in.a
+  AR      kernel/module/built-in.a
+  AR      kernel/built-in.a
+  AR      built-in.a
+  AR      vmlinux.a
+  LD      vmlinux.o
+  OBJCOPY modules.builtin.modinfo
+  GEN     modules.builtin
+  MODPOST Module.symvers
+  CC      init/version-timestamp.o
+  CC [M]  .module-common.o
+  KSYMS   .tmp_vmlinux0.kallsyms.S
+  AS      .tmp_vmlinux0.kallsyms.o
+  LD      .tmp_vmlinux1
+  LD [M]  crypto/cmac.ko
+  LD [M]  crypto/ecc.ko
+  LD [M]  drivers/gpio/gpio-arizona.ko
+  LD [M]  crypto/ecdh_generic.ko
+  LD [M]  drivers/pwm/pwm-samsung.ko
+  LD [M]  drivers/pci/controller/dwc/pci-exynos.ko
+  LD [M]  drivers/dma/pl330.ko
+  LD [M]  drivers/regulator/arizona-micsupp.ko
+  LD [M]  drivers/tty/serial/serial_base.ko
+  LD [M]  drivers/tty/serial/samsung_tty.ko
+  LD [M]  drivers/regulator/arizona-ldo1.ko
+  LD [M]  drivers/char/hw_random/arm_smccc_trng.ko
+  LD [M]  drivers/char/hw_random/rng-core.ko
+  LD [M]  drivers/char/hw_random/exynos-trng.ko
+  LD [M]  drivers/gpu/drm/scheduler/gpu-sched.ko
+  LD [M]  drivers/gpu/drm/panfrost/panfrost.ko
+  LD [M]  drivers/base/regmap/regmap-spi.ko
+  LD [M]  drivers/misc/mipi-lli/exynos5433-mipi-lli.ko
+  LD [M]  drivers/misc/modem_v1/sec_modem_v1.ko
+  LD [M]  drivers/mfd/exynos-lpass.ko
+  LD [M]  drivers/mfd/arizona-i2c.ko
+  LD [M]  drivers/mfd/arizona.ko
+  LD [M]  drivers/spi/spi-s3c64xx.ko
+  LD [M]  drivers/net/wireless/broadcom/brcm80211/brcmutil/brcmutil.ko
+  LD [M]  drivers/net/wireless/broadcom/brcm80211/brcmfmac/brcmfmac.ko
+  LD [M]  drivers/net/wireless/broadcom/brcm80211/brcmfmac/wcc/brcmfmac-wcc.ko
+  LD [M]  drivers/net/wireless/broadcom/brcm80211/brcmfmac/cyw/brcmfmac-cyw.ko
+  LD [M]  drivers/net/wireless/broadcom/brcm80211/brcmfmac/bca/brcmfmac-bca.ko
+  LD [M]  drivers/usb/dwc3/dwc3-haps.ko
+  LD [M]  drivers/usb/dwc3/dwc3-of-simple.ko
+  LD [M]  drivers/input/keyboard/tc300k.ko
+  LD [M]  drivers/input/misc/pwm-vibra.ko
+  LD [M]  drivers/i2c/i2c-mux.ko
+  LD [M]  drivers/media/i2c/t715-sensor.ko
+  LD [M]  drivers/media/common/videobuf2/videobuf2-common.ko
+  LD [M]  drivers/media/common/videobuf2/videobuf2-dma-contig.ko
+  LD [M]  drivers/media/common/videobuf2/videobuf2-memops.ko
+  LD [M]  drivers/media/common/videobuf2/videobuf2-v4l2.ko
+  LD [M]  drivers/media/platform/samsung/t715-camera.ko
+  LD [M]  drivers/media/mc/mc.ko
+  LD [M]  drivers/media/v4l2-core/v4l2-async.ko
+  LD [M]  drivers/media/v4l2-core/v4l2-cci.ko
+  LD [M]  drivers/media/v4l2-core/v4l2-fwnode.ko
+  LD [M]  drivers/media/v4l2-core/v4l2-dv-timings.ko
+  LD [M]  drivers/media/v4l2-core/videodev.ko
+  LD [M]  drivers/cpufreq/cpufreq-dt.ko
+  LD [M]  drivers/iio/buffer/industrialio-triggered-buffer.ko
+  LD [M]  drivers/iio/buffer/kfifo_buf.ko
+  LD [M]  drivers/iio/imu/st_lsm6dsx/st_lsm6dsx.ko
+  LD [M]  drivers/iio/imu/st_lsm6dsx/st_lsm6dsx_i2c.ko
+  LD [M]  drivers/iio/imu/st_lsm6dsx/st_lsm6dsx_spi.ko
+  LD [M]  drivers/iio/magnetometer/yamaha-yas530.ko
+  LD [M]  drivers/bluetooth/hci_uart.ko
+  LD [M]  drivers/bluetooth/btbcm.ko
+  LD [M]  sound/core/snd.ko
+  LD [M]  sound/core/snd-timer.ko
+  LD [M]  sound/core/snd-pcm.ko
+  LD [M]  sound/core/snd-pcm-dmaengine.ko
+  LD [M]  sound/soc/snd-soc-core.ko
+  LD [M]  sound/soc/codecs/snd-soc-hdmi-codec.ko
+  LD [M]  sound/soc/codecs/snd-soc-arizona.ko
+  LD [M]  sound/soc/codecs/snd-soc-wm8998.ko
+  LD [M]  sound/soc/samsung/snd-soc-s3c-dma.ko
+  LD [M]  sound/soc/samsung/snd-soc-i2s.ko
+  LD [M]  sound/soc/samsung/snd-soc-idma.ko
+  LD [M]  sound/soc/samsung/snd-soc-gts28-wm1814.ko
+  LD [M]  net/wireless/cfg80211.ko
+  LD [M]  net/bluetooth/bluetooth.ko
+  LD [M]  net/bluetooth/rfcomm/rfcomm.ko
+  LD [M]  net/bluetooth/bnep/bnep.ko
+  LD [M]  net/bluetooth/hidp/hidp.ko
+  LD [M]  net/rfkill/rfkill.ko
+  NM      .tmp_vmlinux1.syms
+  KSYMS   .tmp_vmlinux1.kallsyms.S
+  AS      .tmp_vmlinux1.kallsyms.o
+  LD      .tmp_vmlinux2
+  NM      .tmp_vmlinux2.syms
+  KSYMS   .tmp_vmlinux2.kallsyms.S
+  AS      .tmp_vmlinux2.kallsyms.o
+  LD      vmlinux
+  NM      System.map
+  SORTTAB vmlinux
+  OBJCOPY arch/arm64/boot/Image
+make[1]: Leaving directory '/build'
